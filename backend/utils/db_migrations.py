@@ -1,6 +1,16 @@
 import logging
 from sqlalchemy import text
 
+from models.kb import KB_TABLES
+
+
+def _create_kb_tables(db):
+    # Startup leaves these tables to this transaction. A name collision must
+    # roll back the ledger rather than silently accept an unverified schema.
+    connection = db.session.connection()
+    connection.exec_driver_sql("SET LOCAL lock_timeout = '3s'")
+    db.metadata.create_all(bind=connection, tables=KB_TABLES, checkfirst=False)
+
 
 _MIGRATIONS = [
     {
@@ -168,7 +178,7 @@ _MIGRATIONS = [
         "id": "2026_05_14_add_baby_id_index_to_notification_subscriptions",
         "sql": "CREATE INDEX IF NOT EXISTS idx_notification_subscriptions_baby_id ON notification_subscriptions(baby_id)",
     },
-
+    {"id": "2026_11_27_create_kb_tables", "apply": _create_kb_tables},
 ]
 
 
@@ -187,7 +197,10 @@ def run_migrations(db):
         for migration in _MIGRATIONS:
             if migration["id"] in applied:
                 continue
-            db.session.execute(text(migration["sql"]))
+            if "apply" in migration:
+                migration["apply"](db)
+            else:
+                db.session.execute(text(migration["sql"]))
             db.session.execute(
                 text("INSERT INTO schema_migrations (id) VALUES (:id)"),
                 {"id": migration["id"]},
