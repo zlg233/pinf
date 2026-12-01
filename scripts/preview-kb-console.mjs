@@ -39,7 +39,7 @@ http.createServer(async (req, res) => {
     return;
   }
   try {
-    const bytes = await readFile(new URL('../console/' + asset[0], import.meta.url));
+    const bytes = await readFile(new URL('../backend/console/' + asset[0], import.meta.url));
     res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8', 'Cache-Control': 'no-store' }).end(bytes);
   } catch {
     res.writeHead(500).end('Missing console asset');
