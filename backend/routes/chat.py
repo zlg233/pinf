@@ -10,21 +10,38 @@ from utils.n8n_client import send_to_n8n
 chat_bp = Blueprint("chat", __name__)
 
 
+def _extract_sources(hits):
+    """把检索命中压成出处列表：只回定位信息，不回片段正文。"""
+    sources = []
+    for hit in hits or []:
+        meta = hit.get("meta") or {}
+        sources.append({
+            "id": hit.get("id") or "",
+            "title": meta.get("title") or "",
+            "locator": meta.get("locator") or "",
+            "page": meta.get("pdf_page"),
+            "score": hit.get("score"),
+        })
+    return sources
+
+
 def _build_payload(user_id, content, rag=None):
     """把检索到的已审核资料拼进发给 n8n 的 message；失败时退回原话。
 
     数据库里仍然只保存用户原话（见 send_message），资料不进聊天记录。
+    返回 (payload, sources)，sources 供前端展示回答出处。
     """
-    message = content
+    message, sources = content, []
     if rag is not None:
         try:
-            message, _hits = rag.build_payload_message(content)
+            message, hits = rag.build_payload_message(content)
+            sources = _extract_sources(hits)
         except Exception:  # noqa: BLE001 - 任何检索异常都不应影响聊天
-            message = content
+            message, sources = content, []
     return {
         "user_id": user_id,
         "message": message
-    }
+    }, sources
 
 
 @chat_bp.route("/chat/send", methods=["POST"])
@@ -55,7 +72,7 @@ def send_message(current_user, data):
 
     from utils.rag import get_rag_service
 
-    payload = _build_payload(current_user.id, data["content"], rag=get_rag_service())
+    payload, sources = _build_payload(current_user.id, data["content"], rag=get_rag_service())
 
     n8n_response, error = send_to_n8n(payload)
     if error:
@@ -80,7 +97,11 @@ def send_message(current_user, data):
     return jsonify({
         "status": "success",
         "message": "消息发送成功",
-        "data": {"userMessage": user_message.to_dict(), "aiMessage": ai_message.to_dict()},
+        "data": {
+            "userMessage": user_message.to_dict(),
+            "aiMessage": ai_message.to_dict(),
+            "sources": sources,
+        },
     })
 
 
