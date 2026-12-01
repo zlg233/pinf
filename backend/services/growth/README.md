@@ -47,7 +47,7 @@ HTTP 接口见 `routes/growth_alert.py`：
 | `standards.py` | LMS 插值、Z 分数（含 WHO \|Z\|>3 分段校正）、Z↔百分位 |
 | `age.py` | 实际月龄 / 矫正月龄 / PMA 周龄 |
 | `cleaning.py` | 单位归一、可信区间拦截、重复合并、串行回退标记 |
-| `alerts.py` | 黄/橙/红三级预警规则引擎（11 类规则） |
+| `alerts.py` | 黄/橙/红三级预警规则引擎（16 类规则） |
 | `forecast.py` | 未来 N 周趋势预测（Theil-Sen + 阻尼外推） |
 | `risk.py` | 生长 × 喂养 × 发育 融合成 正常/关注/高风险 |
 | `llm.py` | 把结构化结论翻译成家长/护士可读文案，失败自动降级 |
