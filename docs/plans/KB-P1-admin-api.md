@@ -25,7 +25,7 @@ admin_kb 蓝图，前缀 /api/admin/kb，每个入口使用 backend/utils/auth.p
 
 1. 在隔离 PostgreSQL 15 建有 users(id integer primary key) 的空库运行脚本，确认四表、唯一生效版本、审核人外键和驳回理由约束；故意造成同名表错误后确认事务回滚。
 2. 实现时验证管理员、普通用户、未登录三种身份；重复上传和并发审批；批准、驳回、查原文与跨页队列；审核前后线上 rag_chunks 行数与内容相同。
-3. DNS 延期期间，在本机按下方步骤建立隧道并启动同源预览。正式启用 rag.pinf.top 时再在 1Panel 托管静态资源、反代 /api 并绑定已有通配符证书。
+3. 生产入口为 `https://backend.pinf.top/rag/`：静态页随后端镜像发布（`backend/console` → `/app/console`），由 Flask 在 `/rag/` 下提供；`backend.pinf.top` 已是整站反代到 `127.0.0.1:5010`，因此无需改动 openresty 配置，也不占用其它站点目录。需要本机调试时按下方步骤建立隧道并启动同源预览。
 4. 发布前单独确认迁移和服务重建。停用审核入口即可回退 P1 功能，保留已审核的数据。删除表或覆盖原件需另行确认。
 
 ### 本机浏览器验收

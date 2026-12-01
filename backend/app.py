@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from config import Config
 from models import db
+from utils.admin_console import register_console_routes
 from utils.db_migrations import run_migrations
 from utils.wechat_sync_scheduler import start_wechat_sync_scheduler
 
@@ -108,6 +109,8 @@ def create_app(config_class=Config):
             "message": "API服务正常" if db_status == "ok" else "数据库异常",
             "data": {"database": db_status}
         })
+
+    register_console_routes(app)
 
     return app
 
