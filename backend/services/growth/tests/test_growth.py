@@ -1,0 +1,399 @@
+"""生长监测与智能预警模块的单元测试。
+
+两种跑法都支持：
+
+    cd backend && python -m pytest services/growth/tests -v     # 有 pytest 时
+    cd backend && python services/growth/tests/test_growth.py   # 没有 pytest 也能跑
+
+重点验证「算得对」而不是「跑得通」：每个断言都对着一个可以手算复核的数值。
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[3]
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+from services.growth import cleaning, forecast, risk, standards, validation  # noqa: E402
+from services.growth.alerts import MetricPoint, evaluate  # noqa: E402
+from services.growth.rules import AlertRules  # noqa: E402
+from services.growth.service import evaluate_baby  # noqa: E402
+
+BIRTH = datetime(2026, 5, 1)
+DUE = datetime(2026, 7, 10)
+NOW = datetime(2026, 12, 1)
+GW = 30.0
+
+
+# ---------------------------------------------------------------------------
+# 1. Z 分数
+# ---------------------------------------------------------------------------
+
+def test_zscore_at_median_is_zero():
+    """测到中位数时 Z 必须正好是 0。"""
+    for metric in ("weight", "height", "head"):
+        median = standards.value_at_z("who", metric, "male", 6.0, 0.0)
+        assert abs(standards.z_score(median, "who", metric, "male", 6.0).z) < 1e-9
+
+
+def test_zscore_known_reference_values():
+    """WHO 男孩 6 月龄：7.63kg / 67.6cm / 43.3cm 都接近 50th，Z 应在 ±0.3 内。"""
+    assert abs(standards.z_score(7.63, "who", "weight", "male", 6).z) < 0.05
+    assert abs(standards.z_score(67.6, "who", "height", "male", 6).z) < 0.3
+    assert abs(standards.z_score(43.3, "who", "head", "male", 6).z) < 0.3
+
+
+def test_percentile_roundtrip():
+    """Z ↔ 百分位 必须可逆。"""
+    for z in (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0):
+        assert abs(standards.percentile_to_z(standards.z_to_percentile(z)) - z) < 1e-6
+
+
+def test_percentile_reference_points():
+    """经典切点对拍：-1.881 ≈ 3%，-1.645 ≈ 5%，1.282 ≈ 90%。"""
+    assert abs(standards.percentile_to_z(3) + 1.881) < 0.01
+    assert abs(standards.percentile_to_z(5) + 1.645) < 0.01
+    assert abs(standards.percentile_to_z(90) - 1.282) < 0.01
+
+
+def test_out_of_standard_range_raises():
+    """WHO 表只到 36 月，48 月必须明确报错而不是悄悄外推。"""
+    try:
+        standards.z_score(15.0, "who", "weight", "male", 48)
+    except standards.OutOfStandardRange:
+        return
+    raise AssertionError("超出覆盖范围时应抛 OutOfStandardRange")
+
+
+def test_extreme_branch_is_continuous():
+    """|Z|>3 的分段校正不能让曲线在 3SD 处跳变。"""
+    m3 = standards.value_at_z("who", "weight", "male", 6, 3.0)
+    below = standards.z_score(m3 - 0.001, "who", "weight", "male", 6).z
+    above = standards.z_score(m3 + 0.001, "who", "weight", "male", 6).z
+    assert abs(below - 3.0) < 0.01 and abs(above - 3.0) < 0.01
+
+
+def test_z_band_labels():
+    assert standards.z_band(-3.5)[1] == "red"
+    assert standards.z_band(-2.5)[1] == "orange"
+    assert standards.z_band(-1.5)[1] == "yellow"
+    assert standards.z_band(0.0)[1] == "green"
+    assert standards.z_band(2.5)[1] == "yellow"
+    assert standards.z_band(3.5)[1] == "orange"
+
+
+# ---------------------------------------------------------------------------
+# 2. 数据清洗
+# ---------------------------------------------------------------------------
+
+def test_unit_conversion():
+    """6300 标成 kg 其实是 g；0.68 标成 cm 其实是 m。"""
+    assert cleaning.normalize_value("weight", 6300, "kg")[0] == 6.3
+    assert cleaning.normalize_value("height", 0.68, "m")[0] == 68.0
+    assert cleaning.normalize_value("weight", 500, "g")[0] == 0.5
+    assert cleaning.normalize_value("weight", 13.2, "斤")[0] == 6.6
+
+
+def test_clean_drops_impossible_and_future():
+    records = [
+        {"id": 1, "metric": "weight", "value": 6.5, "unit": "kg", "recordedAt": "2026-11-01"},
+        {"id": 2, "metric": "weight", "value": 61.5, "unit": "cm", "recordedAt": "2026-09-01"},  # 串行
+        {"id": 3, "metric": "weight", "value": 7.0, "unit": "kg", "recordedAt": "2027-01-01"},   # 未来
+        {"id": 4, "metric": "weight", "value": 6.6, "unit": "kg", "recordedAt": "2026-04-01"},   # 早于出生
+        {"id": 5, "metric": "weight", "value": 0, "unit": "kg", "recordedAt": "2026-10-01"},     # 空值
+    ]
+    result = cleaning.clean_records(records, BIRTH, now=NOW)
+    assert [r.id for r in result.records] == [1]
+    assert result.stats["droppedRecords"] == 4
+    codes = {i.code for i in result.issues}
+    assert {"FUTURE_DATE", "BEFORE_BIRTH", "IMPLAUSIBLE_RANGE"} <= codes
+
+
+def test_duplicate_merge_weight_avg_length_max():
+    records = [
+        {"id": 1, "metric": "weight", "value": 6.4, "unit": "kg", "recordedAt": "2026-11-01T08:00:00"},
+        {"id": 2, "metric": "weight", "value": 6.6, "unit": "kg", "recordedAt": "2026-11-01T10:00:00"},
+        {"id": 3, "metric": "height", "value": 63.0, "unit": "cm", "recordedAt": "2026-11-01T08:00:00"},
+        {"id": 4, "metric": "height", "value": 64.2, "unit": "cm", "recordedAt": "2026-11-01T08:30:00"},
+    ]
+    result = cleaning.clean_records(records, BIRTH, now=NOW)
+    weight = next(r for r in result.records if r.metric == "weight")
+    height = next(r for r in result.records if r.metric == "height")
+    assert abs(weight.value - 6.5) < 1e-9   # 体重取均值
+    assert abs(height.value - 64.2) < 1e-9  # 身长取最大值
+
+
+def test_non_monotonic_flagged():
+    records = [
+        {"id": 1, "metric": "height", "value": 60.0, "unit": "cm", "recordedAt": "2026-10-01"},
+        {"id": 2, "metric": "height", "value": 58.0, "unit": "cm", "recordedAt": "2026-10-20"},
+    ]
+    result = cleaning.clean_records(records, BIRTH, now=NOW)
+    assert any(i.code == "NON_MONOTONIC" for i in result.issues)
+    assert "non_monotonic" in next(r for r in result.records if r.id == 2).flags
+
+
+# ---------------------------------------------------------------------------
+# 3. 预警规则
+# ---------------------------------------------------------------------------
+
+def _pt(metric="weight", x=5.0, value=6.8, z=0.0, day=0, usable=True):
+    return MetricPoint(
+        metric=metric, x=x, value=value, recorded_at=NOW - timedelta(days=30 - day),
+        age_months=x, z=z, percentile=standards.z_to_percentile(z) if z is not None else None,
+        usable=usable,
+    )
+
+
+def test_single_point_z_levels():
+    assert evaluate({"weight": [_pt(z=-3.4)]}).level == "red"
+    assert evaluate({"weight": [_pt(z=-2.4)]}).level == "orange"
+    assert evaluate({"weight": [_pt(z=-1.4)]}).level == "yellow"
+    assert evaluate({"weight": [_pt(z=-0.4)]}).level == "green"
+    assert evaluate({"weight": [_pt(z=2.4)]}).level == "yellow"
+
+
+def test_worst_reason_wins():
+    result = evaluate({"weight": [_pt(z=-2.4, day=30)], "head": [_pt("head", value=40, z=-3.2, day=30)]})
+    assert result.level == "red"
+    assert {r.code for r in result.reasons} >= {"Z_MODERATE_LOW", "Z_SEVERE_LOW"}
+
+
+def test_velocity_deficit_triggers():
+    """24 天只长 70g（≈2.9 g/天）远低于同龄期望，必须报红色增速不足。"""
+    pts = [_pt(value=5.0, z=-1.0, day=6), _pt(value=5.07, z=-1.1, day=30)]
+    result = evaluate({"weight": pts})
+    assert any(r.code == "VELOCITY_SEVERE" for r in result.reasons)
+
+
+def test_velocity_ignores_short_span():
+    """间隔不足 14 天不做增速判断，避免单次波动误报。"""
+    pts = [_pt(value=5.0, z=-1.0, day=25), _pt(value=5.02, z=-1.05, day=30)]
+    result = evaluate({"weight": pts})
+    assert not any("VELOCITY" in r.code for r in result.reasons)
+
+
+def test_centile_crossing_triggers():
+    pts = [_pt(value=6.5, z=-0.2, day=6), _pt(value=6.2, z=-0.9, day=20), _pt(value=6.0, z=-1.7, day=30)]
+    result = evaluate({"weight": pts})
+    assert "CENTILE_CROSSING" in {r.code for r in result.reasons}
+
+
+def test_wasting_detects_weight_height_gap():
+    """体重 Z 比身长 Z 低 1.2 SD → 疑似消瘦。"""
+    pts = {
+        "weight": [_pt(value=6.0, z=-1.4)],
+        "height": [_pt("height", value=64.0, z=-0.2)],
+    }
+    result = evaluate(pts)
+    assert "WASTING_SUSPECT" in {r.code for r in result.reasons}
+
+
+def test_unusable_points_excluded_from_grading():
+    """被标为疑似测量误差的点不能把整体判成红色。"""
+    pts = [_pt(value=6.8, z=0.1, day=10), _pt(value=58.0, z=-2.4, day=20, usable=False)]
+    result = evaluate({"height": pts})
+    assert result.level == "green"
+    assert any("疑似测量误差" in n for n in result.data_notes)
+
+
+def test_forecast_break_rule():
+    fc = {"points": [{"z": -1.9}, {"z": -2.1}, {"z": -2.3}], "currentZ": -1.8, "horizonWeeks": 4}
+    result = evaluate({"weight": [_pt(z=-1.8)]}, forecasts={"weight": fc})
+    assert "FORECAST_BREAK" in {r.code for r in result.reasons}
+
+
+def test_thresholds_are_configurable():
+    strict = AlertRules.from_dict({"z": {"mild_low": -0.5}})
+    assert evaluate({"weight": [_pt(z=-0.6)]}, rules=strict).level == "yellow"
+    assert evaluate({"weight": [_pt(z=-0.6)]}).level == "green"
+
+
+# ---------------------------------------------------------------------------
+# 4. 趋势预测
+# ---------------------------------------------------------------------------
+
+def test_forecast_detects_decline():
+    pts = [_pt(value=5.0 + i * 0.01, z=-1.0 - i * 0.3, day=i * 10) for i in range(6)]
+    fc = forecast.forecast_metric(pts, "who", "male")
+    assert fc.trend_label == "下降"
+    assert "下降" in fc.verdict
+    assert len(fc.points) == 4
+
+
+def test_forecast_flat_when_stable():
+    pts = [_pt(value=6.8, z=0.02 + i * 0.001, day=i * 10) for i in range(6)]
+    fc = forecast.forecast_metric(pts, "who", "male")
+    assert fc.trend_label == "平稳"
+
+
+def test_forecast_needs_three_points():
+    pts = [_pt(day=0), _pt(day=20)]
+    fc = forecast.forecast_metric(pts, "who", "male")
+    assert fc.trend_label == "数据不足"
+    assert "暂不做趋势预测" in fc.verdict
+
+
+def test_forecast_slope_is_clamped():
+    """极端斜率必须被截断，否则外推会给出荒谬的数字。"""
+    pts = [_pt(value=5.0, z=1.5, day=0), _pt(value=5.2, z=0.0, day=10), _pt(value=5.3, z=-3.0, day=20)]
+    fc = forecast.forecast_metric(pts, "who", "male")
+    assert abs(fc.slope_per_week) <= forecast.MAX_ABS_SLOPE + 1e-9
+    assert fc.notes
+
+
+# ---------------------------------------------------------------------------
+# 5. 综合风险
+# ---------------------------------------------------------------------------
+
+def test_risk_growth_red_is_high():
+    assert risk.assess_risk("red").level == "high"
+
+
+def test_risk_growth_ok_but_severe_feeding_is_high():
+    """曲线还没掉、喂养已经严重异常 —— 这类最容易被漏掉。"""
+    feeding = risk.FeedingContext(poor_feeding_days=10, breast_refusal=True, intake_mismatch=True)
+    assert risk.assess_risk("yellow", feeding).level == "high"
+
+
+def test_risk_orange_plus_feeding_is_high():
+    feeding = risk.FeedingContext(poor_feeding_days=5, choking=True)
+    assert risk.assess_risk("orange", feeding).level == "high"
+
+
+def test_risk_clean_is_normal():
+    assert risk.assess_risk("green").level == "normal"
+
+
+def test_risk_single_mild_is_watch():
+    assert risk.assess_risk("yellow").level == "watch"
+
+
+def test_risk_development_delay_is_watch():
+    dev = risk.DevelopmentContext(motor_delay=True)
+    assert risk.assess_risk("green", None, dev).level == "watch"
+
+
+# ---------------------------------------------------------------------------
+# 6. 标准数据自检
+# ---------------------------------------------------------------------------
+
+def test_who_passes_selfcheck():
+    assert validation.is_usable("who") is True
+
+
+def test_fenton_is_flagged_broken():
+    """仓库内置 Fenton 表与公认参考值不符，必须被自检拦下。"""
+    issues = validation.validate_standard("fenton")
+    assert any(i["code"] == "ANCHOR_MISMATCH" for i in issues)
+
+
+def test_service_falls_back_when_fenton_broken():
+    """早产儿本应走 Fenton，但数据不可用时自动降级到 WHO + 矫正月龄。"""
+    result = evaluate_baby(
+        birthday=BIRTH, gender="男", gestational_weeks=GW, due_date=DUE,
+        # 此时 PMA ≈ 43 周，正落在 Fenton 覆盖区间内，首选标准本应是 Fenton
+        records=[{"metric": "weight", "value": 3.05, "unit": "kg", "recordedAt": "2026-07-05"}],
+        with_narrative=False, now=datetime(2026, 8, 1),
+    )
+    assert result["standard"]["standard"] == "who"
+    assert result["standard"]["fallback"]["from"] == "fenton"
+    assert result["standard"]["axis"] == "corrected"
+
+
+# ---------------------------------------------------------------------------
+# 7. 端到端
+# ---------------------------------------------------------------------------
+
+def _healthy_records():
+    plan = [
+        ("2026-05-01", 1.25, 38.0, 27.0),
+        ("2026-08-03", 4.00, 53.8, 36.7),
+        ("2026-09-02", 4.70, 57.7, 38.7),
+        ("2026-10-03", 5.52, 60.9, 40.2),
+        ("2026-11-02", 6.24, 63.4, 41.3),
+        ("2026-11-28", 6.82, 65.1, 42.1),
+    ]
+    out = []
+    for d, w, h, hc in plan:
+        out += [
+            {"metric": "weight", "value": w, "unit": "kg", "recordedAt": d},
+            {"metric": "height", "value": h, "unit": "cm", "recordedAt": d},
+            {"metric": "head", "value": hc, "unit": "cm", "recordedAt": d},
+        ]
+    return out
+
+
+def test_end_to_end_healthy_is_green():
+    result = evaluate_baby(
+        birthday=BIRTH, gender="男", gestational_weeks=GW, due_date=DUE,
+        records=_healthy_records(), with_narrative=False, now=NOW,
+    )
+    assert result["alert"]["level"] == "green"
+    assert result["risk"]["level"] == "normal"
+    assert result["profile"]["isPremature"] is True
+    assert result["profile"]["correctedMonths"] < result["profile"]["actualMonths"]
+
+
+def test_end_to_end_growth_failure_is_flagged():
+    records = [
+        {"metric": "weight", "value": 3.85, "unit": "kg", "recordedAt": "2026-08-03"},
+        {"metric": "weight", "value": 4.50, "unit": "kg", "recordedAt": "2026-09-02"},
+        {"metric": "weight", "value": 4.85, "unit": "kg", "recordedAt": "2026-10-03"},
+        {"metric": "weight", "value": 4.98, "unit": "kg", "recordedAt": "2026-11-02"},
+        {"metric": "weight", "value": 5.05, "unit": "kg", "recordedAt": "2026-11-28"},
+    ]
+    result = evaluate_baby(
+        birthday=BIRTH, gender="男", gestational_weeks=GW, due_date=DUE,
+        records=records,
+        feeding={"poor_feeding_days": 18, "breast_refusal": True},
+        with_narrative=False, now=NOW,
+    )
+    assert result["alert"]["level"] == "red"
+    assert result["risk"]["level"] == "high"
+    assert result["forecast"]["weight"]["trendLabel"] == "下降"
+    assert result["actions"][0]["priority"] == "urgent"
+
+
+def test_narrative_falls_back_without_key(monkeypatch=None):
+    """没有配置密钥时，解读必须降级而不是报错。"""
+    import os
+    old = os.environ.pop("DEEPSEEK_API_KEY", None)
+    try:
+        result = evaluate_baby(
+            birthday=BIRTH, gender="男", gestational_weeks=GW, due_date=DUE,
+            records=_healthy_records(), with_narrative=True, now=NOW,
+        )
+        assert result["narrative"]["source"] == "template"
+        assert result["narrative"]["summary"]
+    finally:
+        if old is not None:
+            os.environ["DEEPSEEK_API_KEY"] = old
+
+
+# ---------------------------------------------------------------------------
+
+def _run_all() -> int:
+    tests = [(name, fn) for name, fn in sorted(globals().items())
+             if name.startswith("test_") and callable(fn)]
+    failed = 0
+    for name, fn in tests:
+        try:
+            fn()
+            print(f"  PASS  {name}")
+        except AssertionError as exc:
+            failed += 1
+            print(f"  FAIL  {name}\n        {exc}")
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            print(f"  ERROR {name}\n        {type(exc).__name__}: {exc}")
+    print(f"\n{len(tests) - failed}/{len(tests)} 通过")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_run_all())

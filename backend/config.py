@@ -109,6 +109,14 @@ class Config:
     RAG_WEB_MAX_RESULTS = int(os.environ.get("RAG_WEB_MAX_RESULTS", "3"))
     RAG_WEB_MAX_CHARS = int(os.environ.get("RAG_WEB_MAX_CHARS", "1200"))
 
+    # 生长监测与智能预警：大模型解读（缺省不配置则自动降级为模板文案）
+    # 算法本体不依赖模型，只有「把结论翻译成家长可读的话」这一步会调用
+    DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+    DEEPSEEK_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+    DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-flash")
+    DEEPSEEK_TIMEOUT = float(os.environ.get("DEEPSEEK_TIMEOUT", "25"))
+
+
     # 知识库资料暂存目录（原始 PDF/图片/Word 及解析产物）。必须落在持久卷上，否则重建容器即丢原件。
     KB_STORAGE_DIR = os.environ.get("KB_STORAGE_DIR", "/app/kb-storage")
     KB_MAX_UPLOAD_BYTES = int(os.environ.get("KB_MAX_UPLOAD_BYTES", str(30 * 1024 * 1024)))

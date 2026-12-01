@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["routes/tests", "models/tests", "utils/tests"]
+testpaths = ["routes/tests", "models/tests", "utils/tests", "services/growth/tests"]
 python_files = "test_*.py"
 python_classes = "Test*"
 python_functions = "test_*"
