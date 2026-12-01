@@ -218,13 +218,16 @@ class ApprovedChunkStore:
         from models.rag_chunk import RagChunk
 
         with self._lock:
+            approved = RagChunk.review_status == "approved"
             version = tuple(
-                db.session.query(func.count(RagChunk.id), func.max(RagChunk.imported_at)).one()
+                db.session.query(func.count(RagChunk.id), func.max(RagChunk.imported_at))
+                .filter(approved)
+                .one()
             )
             if version == self._version:
                 return self._matrix, self._rows
 
-            records = db.session.query(RagChunk).all()
+            records = db.session.query(RagChunk).filter(approved).all()
             rows, vectors = [], []
             for record in records:
                 vector = decode_embedding(record.embedding, self._dimension)

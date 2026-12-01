@@ -40,9 +40,13 @@ def map_snapshot_rows(rows, model_id):
         except (TypeError, ValueError):
             skipped += 1
             continue
+        review_status = meta.get("review_status") or "approved"
         content = (meta.get("text") or "").strip()
         embedding = decode_vector(vector)
         if not content or embedding is None:
+            skipped += 1
+            continue
+        if review_status != "approved":
             skipped += 1
             continue
         records.append(
@@ -65,6 +69,7 @@ def map_snapshot_rows(rows, model_id):
                         "canonical_source_id",
                     )
                 },
+                "review_status": review_status,
                 "model_id": model_id or meta.get("model_id") or "",
                 "reviewed_by": meta.get("reviewed_by") or "",
                 "reviewed_at": meta.get("reviewed_at") or meta.get("reviewed_at"),
@@ -88,13 +93,14 @@ UPSERT_SQL = """
 INSERT INTO rag_chunks (id, content, parent_content, embedding, meta, model_id,
                         review_status, reviewed_by, reviewed_at)
 VALUES (:id, :content, :parent_content, :embedding, :meta, :model_id,
-        'approved', :reviewed_by, :reviewed_at)
+        :review_status, :reviewed_by, :reviewed_at)
 ON CONFLICT (id) DO UPDATE SET
     content = EXCLUDED.content,
     parent_content = EXCLUDED.parent_content,
     embedding = EXCLUDED.embedding,
     meta = EXCLUDED.meta,
     model_id = EXCLUDED.model_id,
+    review_status = EXCLUDED.review_status,
     reviewed_by = EXCLUDED.reviewed_by,
     reviewed_at = EXCLUDED.reviewed_at,
     imported_at = now()
