@@ -60,6 +60,7 @@ def create_app(config_class=Config):
     from routes.notifications import notifications_bp
     from routes.devices import devices_bp
     from routes.settings import settings_bp
+    from routes.admin_kb import admin_kb_bp
     from utils.notification_scheduler import start_notification_scheduler
     from utils.notification_listener import start_notification_listener
 
@@ -73,10 +74,18 @@ def create_app(config_class=Config):
     app.register_blueprint(notifications_bp, url_prefix="/api")
     app.register_blueprint(devices_bp, url_prefix="/api")
     app.register_blueprint(settings_bp, url_prefix="/api")
+    app.register_blueprint(admin_kb_bp, url_prefix="/api/admin/kb")
 
     with app.app_context():
-        db.create_all()
-        run_migrations(db)
+        if app.config.get("RUN_MIGRATIONS", True):
+            from models.kb import KB_TABLES
+
+            # 知识库表和迁移账本必须在同一事务写入。
+            legacy_tables = [t for t in db.metadata.sorted_tables if t not in KB_TABLES]
+            db.metadata.create_all(bind=db.engine, tables=legacy_tables)
+            run_migrations(db)
+        else:
+            db.create_all()
 
     start_wechat_sync_scheduler(app)
     start_notification_scheduler(app)

@@ -5,6 +5,7 @@ services:
       - ./backend/.env
     volumes:
       - ./docker/rag-model:/app/rag-model
+      - kb-originals:/app/kb-storage
     ports:
       - "5010:5010"
     restart: always
@@ -57,6 +58,9 @@ services:
       - ./docker/pgvector:/var/lib/postgresql/data
     networks:
       - pinf_net
+
+volumes:
+  kb-originals:
 
 networks:
   pinf_net:

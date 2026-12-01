@@ -45,7 +45,7 @@ COPY . .
 
 # Debian slim 中 nobody 对应的组为 nogroup。
 # uv 在构建阶段(root)和运行阶段(nobody)都会触发缓存访问，这里统一修正归属。
-RUN mkdir -p /tmp/.cache/uv \
+RUN mkdir -p /app/kb-storage /tmp/.cache/uv \
     && chown -R nobody:nogroup /app /tmp/.cache
 
 # 切换到非 root 用户

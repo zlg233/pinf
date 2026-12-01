@@ -81,5 +81,9 @@ class Config:
     RAG_WEB_MAX_RESULTS = int(os.environ.get("RAG_WEB_MAX_RESULTS", "3"))
     RAG_WEB_MAX_CHARS = int(os.environ.get("RAG_WEB_MAX_CHARS", "1200"))
 
+    # 知识库资料暂存目录（原始 PDF/网页快照）。必须落在持久卷上，否则重建容器即丢原件。
+    KB_STORAGE_DIR = os.environ.get("KB_STORAGE_DIR", "/app/kb-storage")
+    KB_MAX_UPLOAD_BYTES = int(os.environ.get("KB_MAX_UPLOAD_BYTES", str(30 * 1024 * 1024)))
+
     # CORS 配置
     CORS_ORIGINS = ["*"]  # 生产环境需收紧
