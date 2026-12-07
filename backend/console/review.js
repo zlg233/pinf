@@ -199,9 +199,10 @@ async function loadReleases() {
   const container = $('releases-list');
   container.textContent = '加载中…';
   const { data } = await request(base + '/releases');
-  $('release-summary').textContent = '当前已批准片段共 ' + data.approved_count + ' 条'
-    + (data.active_release_id ? ' · 当前生效版本 #' + data.active_release_id : ' · 尚未发布任何版本')
-    + (data.has_unpublished_changes ? ' · 有未发布的审核变更' : ' · 线上已是最新版本');
+  $('release-summary').textContent = '审核台已批准 ' + data.approved_count + ' 条'
+    + ' · 线上生效共 ' + (data.live_count ?? 0) + ' 条（含历史存量 ' + (data.legacy_count ?? 0) + ' 条）'
+    + (data.active_release_id ? ' · 当前生效版本 #' + data.active_release_id : ' · 尚未发布新版本')
+    + (data.has_unpublished_changes ? ' · 有未发布的审核变更' : ' · 审核台内容已同步线上');
   $('publish-btn').disabled = data.approved_count === 0;
   if (!data.releases.length) {
     container.textContent = '尚无发布记录。请先在“片段审核”中批准内容，再点击上方按钮发布。';
@@ -219,9 +220,9 @@ async function loadReleases() {
     el.append(summary);
     if (!rel.is_active) {
       el.append(button('回滚到此版本', async () => {
-        await request(base + '/releases/' + rel.id + '/rollback', { method: 'POST' });
+        await request(base + '/releases/' + rel.id + '/rollback', jsonPost({ mode: 'merge' }));
         await loadReleases();
-        message('已回滚到版本 #' + rel.id + '，线上检索已同步更新。');
+        message('已回滚到版本 #' + rel.id + '（保留历史存量），线上检索已同步更新。');
       }));
     }
     return el;
@@ -232,10 +233,12 @@ $('publish-form').onsubmit = event => {
   event.preventDefault();
   run(async () => {
     const note = event.target.elements.note.value.trim();
-    const res = await request(base + '/releases', jsonPost({ note }));
+    const mode = event.target.elements.mode.value;
+    const res = await request(base + '/releases', jsonPost({ note, mode }));
     event.target.reset();
     await loadReleases();
-    message(res.httpStatus === 201 ? '版本 #' + res.data.id + ' 发布成功，线上知识库已更新。' : '当前已批准片段与版本 #' + res.data.id + ' 一致，无需重复发布。');
+    const modeText = mode === 'replace' ? '（整包替换）' : '（保留历史存量增量合并）';
+    message(res.httpStatus === 201 ? '版本 #' + res.data.id + ' 发布成功' + modeText + '，线上知识库已更新。' : '已按所选模式同步版本 #' + res.data.id + modeText + '。');
   });
 };
 $('status').onchange = () => run(() => list('chunks',1));

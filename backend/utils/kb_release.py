@@ -14,6 +14,7 @@ from models.user import User
 from utils.rag import EXTENSION_KEY, EmbeddingUnavailable, QueryEmbedder
 
 _PDF_PAGE_RE = re.compile(r"^pdf:([1-9]\d*)(?::|$)", re.IGNORECASE)
+RELEASE_MODES = ("merge", "replace")
 
 
 class ReleaseError(RuntimeError):
@@ -109,6 +110,7 @@ def _build_rag_payloads(chunks, embedder):
                     "pdf_page": pdf_page,
                     "document_id": chunk.document_id,
                     "document_sha256": doc.sha256 if doc else None,
+                    "kb_managed": True,
                 },
                 "model_id": getattr(embedder, "model_id", None) or "local-minilm",
                 "review_status": "approved",
@@ -120,12 +122,31 @@ def _build_rag_payloads(chunks, embedder):
     return records
 
 
-def _sync_rag_chunks(records):
+def _validate_mode(mode):
+    value = (mode or "merge").strip().lower() if isinstance(mode, str) else ""
+    if value not in RELEASE_MODES:
+        raise ReleaseError("发布模式必须为 merge（保留存量增量合并）或 replace（整包替换）")
+    return value
+
+
+def _is_kb_managed(row, known_kb_ids):
+    meta = row.meta or {}
+    return bool(meta.get("kb_managed")) or meta.get("document_id") is not None or row.id in known_kb_ids
+
+
+def _known_kb_chunk_ids():
+    return {row[0] for row in db.session.query(KbChunk.id).all()}
+
+
+def _sync_rag_chunks(records, mode="merge"):
     target_ids = {r["id"] for r in records}
     existing = {row.id: row for row in RagChunk.query.all()}
+    known_kb_ids = _known_kb_chunk_ids() if mode == "merge" else set()
 
     for old_id, row in existing.items():
-        if old_id not in target_ids:
+        if old_id in target_ids:
+            continue
+        if mode == "replace" or _is_kb_managed(row, known_kb_ids):
             db.session.delete(row)
 
     for rec in records:
@@ -151,8 +172,9 @@ def _activate_release(target_release):
     target_release.is_active = True
 
 
-def publish_release(user_id, note="", embedder=None):
-    """将当前所有 approved 候选片段原子发布到 rag_chunks，支持幂等。"""
+def publish_release(user_id, note="", mode="merge", embedder=None):
+    """将当前所有 approved 候选片段原子发布到 rag_chunks；默认保留历史存量增量合并。"""
+    resolved_mode = _validate_mode(mode)
     chunks = (
         KbChunk.query.filter_by(review_status="approved")
         .order_by(KbChunk.id.asc())
@@ -165,14 +187,15 @@ def publish_release(user_id, note="", embedder=None):
     release_key = compute_release_key(chunk_ids)
 
     existing = KbRelease.query.filter_by(release_key=release_key).one_or_none()
-    if existing is not None and existing.is_active:
+    if existing is not None and existing.is_active and resolved_mode == "merge":
         return _serialize_release(existing), False
 
     emb = embedder or _default_embedder()
     records = _build_rag_payloads(chunks, emb)
 
     if existing is not None:
-        _activate_release(existing)
+        if not existing.is_active:
+            _activate_release(existing)
         release = existing
         created = False
     else:
@@ -190,7 +213,7 @@ def publish_release(user_id, note="", embedder=None):
         db.session.add(release)
         created = True
 
-    _sync_rag_chunks(records)
+    _sync_rag_chunks(records, mode=resolved_mode)
 
     doc_ids = {c.document_id for c in chunks}
     if doc_ids:
@@ -205,13 +228,14 @@ def publish_release(user_id, note="", embedder=None):
     return _serialize_release(release), created
 
 
-def rollback_release(release_id, user_id, embedder=None):
-    """回滚到指定历史发布版本，并同步替换 rag_chunks。"""
+def rollback_release(release_id, user_id, mode="merge", embedder=None):
+    """回滚到指定历史发布版本，并同步替换 KB 片段（默认保留历史存量）。"""
+    resolved_mode = _validate_mode(mode)
     target = db.session.get(KbRelease, release_id)
     if target is None:
         raise ReleaseNotFoundError("目标发布版本不存在")
 
-    if target.is_active:
+    if target.is_active and resolved_mode == "merge":
         return _serialize_release(target)
 
     target_ids = list(target.chunk_ids or [])
@@ -232,8 +256,9 @@ def rollback_release(release_id, user_id, embedder=None):
     emb = embedder or _default_embedder()
     records = _build_rag_payloads(chunks, emb)
 
-    _activate_release(target)
-    _sync_rag_chunks(records)
+    if not target.is_active:
+        _activate_release(target)
+    _sync_rag_chunks(records, mode=resolved_mode)
     db.session.commit()
     db.session.refresh(target)
     _invalidate_rag_cache()
@@ -241,7 +266,7 @@ def rollback_release(release_id, user_id, embedder=None):
 
 
 def get_release_overview():
-    """获取历史发布版本与当前待发布变更摘要。"""
+    """获取历史发布版本、线上存量统计与当前待发布变更摘要。"""
     releases = (
         KbRelease.query.order_by(KbRelease.released_at.desc(), KbRelease.id.desc())
         .limit(50)
@@ -254,12 +279,18 @@ def get_release_overview():
         .order_by(KbChunk.id.asc())
         .all()
     ]
+    known_kb_ids = _known_kb_chunk_ids()
+    live_rows = RagChunk.query.filter_by(review_status="approved").all()
+    legacy_count = sum(1 for row in live_rows if not _is_kb_managed(row, known_kb_ids))
+
     active = next((r for r in releases if r.is_active), None)
     current_key = compute_release_key(approved_ids) if approved_ids else None
     has_changes = bool(approved_ids) and (active is None or active.release_key != current_key)
     return {
         "releases": [_serialize_release(r) for r in releases],
         "approved_count": len(approved_ids),
+        "live_count": len(live_rows),
+        "legacy_count": legacy_count,
         "active_release_id": active.id if active else None,
         "has_unpublished_changes": has_changes,
     }

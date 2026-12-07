@@ -193,3 +193,84 @@ def test_same_count_replacement_and_rollback_refresh_chunk_store_cache(release_e
     assert listing["approved_count"] == 2
     assert listing["has_unpublished_changes"] is True
     assert len(listing["releases"]) == 2
+
+
+def _seed_legacy_rag_chunk(legacy_id, content="存量历史知识"):
+    from datetime import date
+
+    vec = np.zeros(DIMENSION, dtype=np.float32)
+    vec[0] = 1.0
+    db.session.add(
+        RagChunk(
+            id=legacy_id,
+            content=content,
+            embedding=vec.tobytes(),
+            meta={"title": "历史指南", "locator": "legacy:1"},
+            model_id="legacy-model",
+            review_status="approved",
+            reviewed_by="历史导入",
+            reviewed_at=date(2026, 1, 1),
+        )
+    )
+    db.session.commit()
+
+
+def test_default_merge_mode_preserves_legacy_chunks_and_rolls_back_safely(release_env):
+    app, client, (admin, _), doc_id, admin_id = release_env
+    with app.app_context():
+        _seed_legacy_rag_chunk("legacy-1", "历史知识一")
+        _seed_legacy_rag_chunk("legacy-2", "历史知识二")
+        c1 = _add_chunk(doc_id, 0, "新审核知识一", "approved", admin_id, locator="pdf:1")
+
+    # 默认即 merge 模式：保留历史存量 + 合并新批准片段
+    r1_resp = client.post(BASE + "/releases", headers=admin, json={"note": "增量 v1"})
+    assert r1_resp.status_code == 201
+    r1 = r1_resp.json["data"]
+
+    with app.app_context():
+        ids_v1 = {row.id for row in RagChunk.query.all()}
+        assert ids_v1 == {"legacy-1", "legacy-2", c1}
+
+    overview = client.get(BASE + "/releases", headers=admin).json["data"]
+    assert overview["legacy_count"] == 2
+    assert overview["live_count"] == 3
+
+    # 再批准 c2 并增量发布 v2
+    with app.app_context():
+        c2 = _add_chunk(doc_id, 1, "新审核知识二", "approved", admin_id, locator="pdf:2")
+    r2_resp = client.post(BASE + "/releases", headers=admin, json={"note": "增量 v2", "mode": "merge"})
+    assert r2_resp.status_code == 201
+
+    with app.app_context():
+        assert {row.id for row in RagChunk.query.all()} == {"legacy-1", "legacy-2", c1, c2}
+
+    # 回滚到 v1：撤下 c2，但历史存量 legacy-1 / legacy-2 必须完好保留
+    rb_resp = client.post(f"{BASE}/releases/{r1['id']}/rollback", headers=admin)
+    assert rb_resp.status_code == 200
+    with app.app_context():
+        assert {row.id for row in RagChunk.query.all()} == {"legacy-1", "legacy-2", c1}
+
+
+def test_replace_mode_clears_legacy_chunks_and_invalid_mode_returns_400(release_env):
+    app, client, (admin, _), doc_id, admin_id = release_env
+    with app.app_context():
+        _seed_legacy_rag_chunk("legacy-old", "将被整包替换掉的旧知识")
+        c1 = _add_chunk(doc_id, 0, "新版知识一", "approved", admin_id, locator="pdf:3")
+
+    assert (
+        client.post(BASE + "/releases", headers=admin, json={"mode": "unknown"}).status_code
+        == 400
+    )
+
+    # 先 merge 保留存量
+    first = client.post(BASE + "/releases", headers=admin, json={"mode": "merge"})
+    assert first.status_code == 201
+    with app.app_context():
+        assert {row.id for row in RagChunk.query.all()} == {"legacy-old", c1}
+
+    # 再显式 replace：即使片段集合相同，也应清掉存量，仅保留本次已批准片段
+    second = client.post(BASE + "/releases", headers=admin, json={"mode": "replace"})
+    assert second.status_code == 200
+    with app.app_context():
+        assert {row.id for row in RagChunk.query.all()} == {c1}
+
