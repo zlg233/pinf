@@ -23,6 +23,8 @@ import { confirm, notify } from '@/utils/feedback';
 
 import type { ChatHistoryItem, ChatMessage } from '@/types/chat';
 
+import { attachSourcesToAiMessage, formatSourceLabel, normalizeSources } from './sources';
+
 import './index.scss';
 
 // ── 常量 ──
@@ -178,13 +180,14 @@ export default function QAPage() {
         history: toHistoryPayload(messages),
       });
 
-      // 替换乐观消息为真实消息，追加 AI 回复
+      // 替换乐观消息为真实消息，追加 AI 回复（携带结构化引用来源）
+      const aiMessageWithSources = attachSourcesToAiMessage(data.aiMessage, data.sources);
       setMessages((prev) => {
         const next = prev.filter(
           (item) => item.messageId !== optimisticMessage.messageId,
         );
         next.push(data.userMessage as UiMessage);
-        next.push(data.aiMessage as UiMessage);
+        next.push(aiMessageWithSources as UiMessage);
         return sortByTimestamp(next);
       });
     } catch (error: any) {
@@ -248,6 +251,7 @@ export default function QAPage() {
   const renderMessageBubble = (message: UiMessage, index: number) => {
     const isUser = message.role === 'user';
     const isFailed = message.status === 'failed';
+    const sources = !isUser ? normalizeSources(message.sources) : [];
 
     return (
       <View
@@ -277,6 +281,24 @@ export default function QAPage() {
             >
               {message.content}
             </Text>
+
+            {sources.length > 0 && (
+              <View className="page-qa__sources">
+                <Text className="page-qa__sources-title">参考资料</Text>
+                <View className="page-qa__sources-list">
+                  {sources.map((source, idx) => (
+                    <View
+                      key={`${source.id || source.title}-${idx}`}
+                      className="page-qa__source-chip"
+                    >
+                      <Text className="page-qa__source-text">
+                        {formatSourceLabel(source)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
           </View>
 
           {/* 元信息：时间 + 状态 */}

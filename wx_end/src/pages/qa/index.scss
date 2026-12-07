@@ -307,6 +307,43 @@
   letter-spacing: 0.3px;
 }
 
+// ── RAG Citations (Sources) ──
+
+.page-qa__sources {
+  margin-top: $spacing-sm;
+  padding-top: $spacing-xs + 2px;
+  border-top: 1px dashed $organic-border-subtle;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.page-qa__sources-title {
+  font-size: $font-size-xs;
+  color: $organic-text-tertiary;
+  font-weight: $font-weight-medium;
+}
+
+.page-qa__sources-list {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.page-qa__source-chip {
+  padding: 2px $spacing-xs + 2px;
+  border-radius: $radius-pill;
+  background-color: $organic-primary-pale;
+  border: 1px solid $organic-border-subtle;
+}
+
+.page-qa__source-text {
+  font-size: $font-size-xs;
+  color: $organic-text-secondary;
+  line-height: 1.4;
+}
+
 // ═══════════════════════════════════════════════════
 // Meta Row (time + status)
 // ═══════════════════════════════════════════════════

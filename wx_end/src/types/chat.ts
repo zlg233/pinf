@@ -1,6 +1,14 @@
 export type ChatRole = 'user' | 'ai' | 'system';
 export type ChatMessageStatus = 'sent' | 'failed';
 
+export interface ChatSource {
+  id?: string;
+  title: string;
+  locator?: string;
+  page?: number | null;
+  score?: number | null;
+}
+
 export interface ChatMessage {
   id: number;
   messageId: string;
@@ -8,6 +16,7 @@ export interface ChatMessage {
   content: string;
   timestamp: number;
   status: ChatMessageStatus;
+  sources?: ChatSource[];
 }
 
 export interface ChatHistoryItem {
