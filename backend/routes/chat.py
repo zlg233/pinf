@@ -88,6 +88,7 @@ def send_message(current_user, data):
         role="ai",
         message_id=ai_message_id,
         content=ai_content,
+        sources=sources or None,
         timestamp=int(time.time() * 1000),
         status="sent",
     )

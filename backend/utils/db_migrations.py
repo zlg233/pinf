@@ -179,6 +179,10 @@ _MIGRATIONS = [
         "sql": "CREATE INDEX IF NOT EXISTS idx_notification_subscriptions_baby_id ON notification_subscriptions(baby_id)",
     },
     {"id": "2026_11_27_create_kb_tables", "apply": _create_kb_tables},
+    {
+        "id": "2026_12_07_add_sources_to_chat_messages",
+        "sql": "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS sources JSONB",
+    },
 ]
 
 

@@ -11,6 +11,7 @@ class ChatMessage(db.Model):
     role = db.Column(db.String(10), nullable=False)  # user/ai/system
     message_id = db.Column(db.String(100), nullable=False, index=True)
     content = db.Column(db.Text, nullable=False)
+    sources = db.Column(db.JSON, nullable=True)
     timestamp = db.Column(db.BigInteger, nullable=False)
     status = db.Column(db.String(20), default="sent")  # sent/failed
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -25,6 +26,7 @@ class ChatMessage(db.Model):
             "messageId": self.message_id,
             "role": self.role,
             "content": self.content,
+            "sources": self.sources or [],
             "timestamp": self.timestamp,
             "status": self.status,
         }
