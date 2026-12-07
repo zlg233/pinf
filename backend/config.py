@@ -81,9 +81,23 @@ class Config:
     RAG_WEB_MAX_RESULTS = int(os.environ.get("RAG_WEB_MAX_RESULTS", "3"))
     RAG_WEB_MAX_CHARS = int(os.environ.get("RAG_WEB_MAX_CHARS", "1200"))
 
-    # 知识库资料暂存目录（原始 PDF/网页快照）。必须落在持久卷上，否则重建容器即丢原件。
+    # 知识库资料暂存目录（原始 PDF/图片/Word 及解析产物）。必须落在持久卷上，否则重建容器即丢原件。
     KB_STORAGE_DIR = os.environ.get("KB_STORAGE_DIR", "/app/kb-storage")
     KB_MAX_UPLOAD_BYTES = int(os.environ.get("KB_MAX_UPLOAD_BYTES", str(30 * 1024 * 1024)))
+
+    # 知识库 MinerU 解析、分块与 AI 初筛流水线
+    MINERU_TOKEN = os.environ.get("MINERU_TOKEN", "")
+    MINERU_API_BASE = os.environ.get("MINERU_API_BASE", "https://mineru.net")
+    MINERU_MODEL_VERSION = os.environ.get("MINERU_MODEL_VERSION", "vlm")
+    MINERU_POLL_INTERVAL_SECONDS = int(os.environ.get("MINERU_POLL_INTERVAL_SECONDS", "5"))
+    MINERU_POLL_TIMEOUT_SECONDS = int(os.environ.get("MINERU_POLL_TIMEOUT_SECONDS", "600"))
+    KB_WORKER_ENABLED = os.environ.get("KB_WORKER_ENABLED", "false").lower() in ("1", "true", "yes")
+    KB_WORKER_INTERVAL_SECONDS = int(os.environ.get("KB_WORKER_INTERVAL_SECONDS", "60"))
+    KB_DAILY_PAGE_LIMIT = int(os.environ.get("KB_DAILY_PAGE_LIMIT", "500"))
+    KB_MONTHLY_COST_LIMIT = float(os.environ.get("KB_MONTHLY_COST_LIMIT", "20.0"))
+    KB_CHUNK_MAX_CHARS = int(os.environ.get("KB_CHUNK_MAX_CHARS", "380"))
+    KB_SCREEN_WEBHOOK_URL = os.environ.get("KB_SCREEN_WEBHOOK_URL", "")
+    KB_SCREEN_TIMEOUT_SECONDS = int(os.environ.get("KB_SCREEN_TIMEOUT_SECONDS", "8"))
 
     # CORS 配置
     CORS_ORIGINS = ["*"]  # 生产环境需收紧

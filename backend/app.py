@@ -39,6 +39,21 @@ def _ensure_required_config(app: Flask):
         raise RuntimeError(f"缺少必要环境变量: {', '.join(missing)}")
 
 
+def _health_status(db_error=None):
+    """健康检查结果：数据库异常时返回 503，避免探针误判服务健康。"""
+    if db_error is None:
+        return {
+            "status": "ok",
+            "message": "API服务正常",
+            "data": {"database": "ok"},
+        }, 200
+    return {
+        "status": "error",
+        "message": "数据库异常",
+        "data": {"database": f"error: {db_error}"},
+    }, 503
+
+
 def create_app(config_class=Config):
     _configure_logging()
     app = Flask(__name__)
@@ -64,6 +79,7 @@ def create_app(config_class=Config):
     from routes.admin_kb import admin_kb_bp
     from utils.notification_scheduler import start_notification_scheduler
     from utils.notification_listener import start_notification_listener
+    from utils.kb_worker import start_kb_worker
 
     app.register_blueprint(auth_bp, url_prefix="/api")
     app.register_blueprint(baby_bp, url_prefix="/api")
@@ -91,6 +107,7 @@ def create_app(config_class=Config):
     start_wechat_sync_scheduler(app)
     start_notification_scheduler(app)
     start_notification_listener(app)
+    start_kb_worker(app)
 
     @app.route("/")
     def index():
@@ -98,17 +115,14 @@ def create_app(config_class=Config):
 
     @app.route("/api/health")
     def health_check():
-        db_status = "ok"
+        db_error = None
         try:
             db.session.execute(text("SELECT 1"))
         except Exception as exc:  # pragma: no cover - 健康检查容错
-            db_status = f"error: {exc}"
+            db_error = exc
             logging.exception("数据库健康检查失败")
-        return jsonify({
-            "status": "ok" if db_status == "ok" else "degraded",
-            "message": "API服务正常" if db_status == "ok" else "数据库异常",
-            "data": {"database": db_status}
-        })
+        payload, status_code = _health_status(db_error)
+        return jsonify(payload), status_code
 
     register_console_routes(app)
 

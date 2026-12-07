@@ -273,7 +273,12 @@ class RagService:
                 return []
             picks = rank_scores(matrix @ vector, self.top_k, self.min_score)
             return [
-                {"content": rows[index]["content"], "meta": rows[index].get("meta", {}), "score": score}
+                {
+                    "id": rows[index].get("id", ""),
+                    "content": rows[index]["content"],
+                    "meta": rows[index].get("meta", {}),
+                    "score": score,
+                }
                 for index, score in picks
             ]
         except Exception:  # noqa: BLE001 - 检索失败必须降级，不能让聊天 500

@@ -12,6 +12,8 @@ function message(text, error = false) {
 function clearPdf() {
   $('pdf').removeAttribute('src');
   $('pdf').hidden = true;
+  $('source-img').removeAttribute('src');
+  $('source-img').hidden = true;
   $('source-link').removeAttribute('href');
   $('source-link').hidden = true;
   if (state.pdf) URL.revokeObjectURL(state.pdf);
@@ -48,11 +50,16 @@ async function request(path, options = {}, pdf = false) {
   }
   if (pdf && res.ok) {
     const blob = await res.blob();
-    if (blob.type.split(';')[0] !== 'application/pdf') throw new Error('原文响应格式异常，请重新获取 PDF。');
+    const mime = blob.type.split(';')[0];
+    const allowed = [
+      'application/pdf', 'image/png', 'image/jpeg', 'image/webp',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ];
+    if (!allowed.includes(mime)) throw new Error('原件响应格式异常，请重新获取。');
     return blob;
   }
   const json = (res.headers.get('content-type') || '').includes('json') ? await res.json() : {};
-  if (!res.ok) throw Object.assign(new Error(json.message || ({413:'PDF 文件过大。',415:'请上传有效的 PDF 文件。'}[res.status]) || '请求失败（HTTP ' + res.status + '）'), { status: res.status, data: json.data });
+  if (!res.ok) throw Object.assign(new Error(json.message || ({413:'上传文件过大。',415:'请上传有效的 PDF、图片或 DOCX 文件。'}[res.status]) || '请求失败（HTTP ' + res.status + '）'), { status: res.status, data: json.data });
   return { ...json, httpStatus: res.status };
 }
 function jsonPost(data) {
@@ -118,9 +125,18 @@ function row(kind,item) {
   const meta = document.createElement('small');
   const docs = kind === 'docs';
   title.textContent = docs ? item.title : (item.content.length > 100 ? item.content.slice(0,100) + '…' : item.content);
-  meta.textContent = docs ? [labels[item.status] || item.status, item.pages ? item.pages + ' 页' : '页数待定', date(item.created_at)].join(' · ') : ['文档 #' + item.document_id, '序号 ' + item.seq, item.locator, labels[item.review_status]].join(' · ');
+  meta.textContent = docs ? [labels[item.status] || item.status, item.pages ? item.pages + ' 页' : '页数待定', item.failure_reason ? '原因：' + item.failure_reason : '', date(item.created_at)].filter(Boolean).join(' · ') : ['文档 #' + item.document_id, '序号 ' + item.seq, item.locator, labels[item.review_status]].join(' · ');
   summary.append(title,meta);
-  el.append(summary, button(docs ? '查看片段' : '对照审核', async () => {
+  if (docs && item.status === 'failed' && item.allow_third_party) {
+    el.append(summary, button('重试解析', async () => {
+      await request(base + '/documents/' + item.id + '/retry', { method: 'POST' });
+      await list('docs', state.docs);
+      message('已重新加入解析队列。');
+    }));
+  } else {
+    el.append(summary);
+  }
+  el.append(button(docs ? '查看片段' : '对照审核', async () => {
     if (docs) return selectDocument(item);
     detail(item);
     $('detail').scrollIntoView({block:'start'});
@@ -183,7 +199,7 @@ $('upload-form').onsubmit = event => {
     payload.set('allow_third_party', String(form.elements.allow_third_party.checked));
     const response = await request(base + '/documents', {method:'POST', body:payload});
     form.reset();
-    const result = response.httpStatus === 201 ? '文档已接收。' : '相同 PDF 已存在，已复用原文档。';
+    const result = response.httpStatus === 201 ? '文档已接收，等待后台自动解析。' : '相同文件已存在，已复用原文档。';
     try { await list('docs',1); message(result); }
     catch (error) { throw new Error(result + error.message); }
   });
@@ -192,14 +208,25 @@ $('source').onclick = () => run(async () => {
   const { document_id, locator } = state.chunk;
   const { data } = await request(base + '/documents/' + document_id);
   const blob = await request(data.source_url, {}, true);
+  const mime = blob.type.split(';')[0];
   const page = /^pdf:([1-9]\d*)(?::|$)/i.exec(locator)?.[1];
   clearPdf();
   state.pdf = URL.createObjectURL(blob);
-  const url = state.pdf + (page ? '#page=' + page : '');
-  $('pdf').src = $('source-link').href = url;
-  $('pdf').hidden = $('source-link').hidden = false;
+  const url = mime === 'application/pdf' && page ? state.pdf + '#page=' + page : state.pdf;
+  $('source-link').href = url;
+  $('source-link').hidden = false;
+  if (mime === 'application/pdf') {
+    $('pdf').src = url;
+    $('pdf').hidden = false;
+    message(page ? '已打开原文第 ' + page + ' 页。' : '原文未标注页码，已从首页打开。');
+  } else if (mime.startsWith('image/')) {
+    $('source-img').src = url;
+    $('source-img').hidden = false;
+    message('已加载图片原件。');
+  } else {
+    message('当前原件为 Word 文档，请点击链接下载后对照查看。');
+  }
   $('source').hidden = true;
-  message(page ? '已打开原文第 ' + page + ' 页。' : '原文未标注页码，已从首页打开。');
 });
 $('review-form').onsubmit = event => {
   event.preventDefault();
