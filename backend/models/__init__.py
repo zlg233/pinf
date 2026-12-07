@@ -16,3 +16,4 @@ from .notification_subscription import NotificationSubscription
 from .device_token import DeviceToken
 from .rag_chunk import RagChunk
 from .kb import KbChunk, KbDocument, KbQuota, KbRelease
+from .care_plan import BabyCareProfile, CarePlan, CareTaskLog

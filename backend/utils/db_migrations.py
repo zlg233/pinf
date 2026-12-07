@@ -183,6 +183,70 @@ _MIGRATIONS = [
         "id": "2026_12_07_add_sources_to_chat_messages",
         "sql": "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS sources JSONB",
     },
+    {
+        "id": "2026_12_07_create_baby_care_profiles",
+        "sql": (
+            "CREATE TABLE IF NOT EXISTS baby_care_profiles ("
+            "id SERIAL PRIMARY KEY,"
+            "baby_id INTEGER NOT NULL UNIQUE REFERENCES babies(id) ON DELETE CASCADE,"
+            "birth_weight_g INTEGER,"
+            "birth_length_cm DOUBLE PRECISION,"
+            "birth_head_cm DOUBLE PRECISION,"
+            "discharge_date DATE,"
+            "discharge_weight_g INTEGER,"
+            "nutrition_risk_level VARCHAR(20),"
+            "feeding_mode VARCHAR(40),"
+            "fortification_plan VARCHAR(40),"
+            "complications JSONB NOT NULL DEFAULT '[]'::jsonb,"
+            "capabilities JSONB NOT NULL DEFAULT '{}'::jsonb,"
+            "consecutive_normal_assessments INTEGER NOT NULL DEFAULT 0,"
+            "note TEXT,"
+            "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
+            "updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
+            ")"
+        ),
+    },
+    {
+        "id": "2026_12_07_create_care_plans",
+        "sql": (
+            "CREATE TABLE IF NOT EXISTS care_plans ("
+            "id SERIAL PRIMARY KEY,"
+            "user_id INTEGER NOT NULL REFERENCES users(id),"
+            "subject_type VARCHAR(20) NOT NULL DEFAULT 'baby',"
+            "subject_id INTEGER NOT NULL,"
+            "stage_code VARCHAR(20) NOT NULL,"
+            "risk_level VARCHAR(20) NOT NULL DEFAULT 'green',"
+            "nutrition_risk_category VARCHAR(20),"
+            "pause_routine_plan BOOLEAN NOT NULL DEFAULT FALSE,"
+            "ai_generated BOOLEAN NOT NULL DEFAULT FALSE,"
+            "input_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,"
+            "plan_content JSONB NOT NULL DEFAULT '{}'::jsonb,"
+            "review_due_at TIMESTAMP,"
+            "is_active BOOLEAN NOT NULL DEFAULT TRUE,"
+            "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
+            ")"
+        ),
+    },
+    {
+        "id": "2026_12_07_index_care_plans_subject_active",
+        "sql": "CREATE INDEX IF NOT EXISTS ix_care_plans_subject_active ON care_plans(subject_type, subject_id, is_active)",
+    },
+    {
+        "id": "2026_12_07_create_care_task_logs",
+        "sql": (
+            "CREATE TABLE IF NOT EXISTS care_task_logs ("
+            "id SERIAL PRIMARY KEY,"
+            "plan_id INTEGER NOT NULL REFERENCES care_plans(id) ON DELETE CASCADE,"
+            "user_id INTEGER NOT NULL REFERENCES users(id),"
+            "task_code VARCHAR(50) NOT NULL,"
+            "period_key VARCHAR(20) NOT NULL,"
+            "completed BOOLEAN NOT NULL DEFAULT TRUE,"
+            "record_value VARCHAR(500),"
+            "completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
+            "CONSTRAINT uq_care_task_plan_code_period UNIQUE (plan_id, task_code, period_key)"
+            ")"
+        ),
+    },
 ]
 
 

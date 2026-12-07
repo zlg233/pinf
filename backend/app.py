@@ -77,6 +77,7 @@ def create_app(config_class=Config):
     from routes.devices import devices_bp
     from routes.settings import settings_bp
     from routes.admin_kb import admin_kb_bp
+    from routes.care_plan import care_plan_bp
     from utils.notification_scheduler import start_notification_scheduler
     from utils.notification_listener import start_notification_listener
     from utils.kb_worker import start_kb_worker
@@ -91,6 +92,7 @@ def create_app(config_class=Config):
     app.register_blueprint(notifications_bp, url_prefix="/api")
     app.register_blueprint(devices_bp, url_prefix="/api")
     app.register_blueprint(settings_bp, url_prefix="/api")
+    app.register_blueprint(care_plan_bp, url_prefix="/api")
     app.register_blueprint(admin_kb_bp, url_prefix="/api/admin/kb")
 
     with app.app_context():

@@ -1,0 +1,465 @@
+@import '../../components/ui/styles/variables.scss';
+@import '../../components/ui/styles/mixins.scss';
+
+.care-plan {
+  &__scroll {
+    width: 100%;
+    height: 100vh;
+  }
+
+  &__inner {
+    padding: $spacing-md $spacing-lg 100px;
+    box-sizing: border-box;
+  }
+
+  &__loading {
+    padding: $spacing-4xl 0;
+    text-align: center;
+  }
+
+  &__loading-text {
+    font-size: $font-size-base;
+    color: $organic-text-secondary;
+  }
+
+  // ===== Header Hero =====
+  &__hero-top {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: $spacing-sm;
+  }
+
+  &__hero-title-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__hero-name {
+    display: block;
+    font-size: $font-size-lg;
+    font-weight: $font-weight-bold;
+    color: $organic-text-primary;
+    margin-bottom: 4px;
+  }
+
+  &__hero-age {
+    display: block;
+    font-size: $font-size-sm;
+    color: $organic-text-secondary;
+  }
+
+  &__risk-pill {
+    padding: 4px $spacing-md;
+    border-radius: $radius-pill;
+    flex-shrink: 0;
+
+    &--success {
+      background: $organic-accent-mint;
+    }
+
+    &--warning {
+      background: $organic-warning;
+    }
+
+    &--danger {
+      background: $organic-error;
+    }
+  }
+
+  &__risk-pill-text {
+    font-size: $font-size-xs;
+    font-weight: $font-weight-semibold;
+    color: $organic-text-primary;
+
+    &--danger {
+      color: $organic-error-strong;
+    }
+  }
+
+  &__tags {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: $spacing-xs;
+    margin-top: $spacing-sm;
+    margin-bottom: $spacing-md;
+  }
+
+  &__tag {
+    padding: 3px $spacing-sm;
+    border-radius: $radius-pill;
+    background: $organic-primary-pale;
+  }
+
+  &__tag-text {
+    font-size: $font-size-xs;
+    color: $organic-text-primary;
+    font-weight: $font-weight-medium;
+  }
+
+  &__hero-actions {
+    display: flex;
+    flex-direction: row;
+    gap: $spacing-sm;
+    margin-top: $spacing-xs;
+  }
+
+  &__hero-btn {
+    flex: 1;
+    padding: $spacing-sm $spacing-md;
+    border-radius: $radius-cozy;
+    background: $organic-bg-cream;
+    border: 1px solid $organic-border-light;
+    text-align: center;
+
+    &--primary {
+      background: $organic-primary-main;
+      border-color: $organic-primary-main;
+    }
+  }
+
+  &__hero-btn-text {
+    font-size: $font-size-sm;
+    font-weight: $font-weight-semibold;
+    color: $organic-text-primary;
+
+    &--primary {
+      color: #FFFFFF;
+    }
+  }
+
+  // ===== Profile Prompt & Defer Banner =====
+  &__banner {
+    padding: $spacing-md;
+    border-radius: $radius-cozy;
+    margin-bottom: $spacing-md;
+
+    &--info {
+      background: $organic-primary-pale;
+      border: 1px solid $organic-border-accent;
+    }
+
+    &--warn {
+      background: #FFF3E0;
+      border: 1px solid #FFCC80;
+    }
+
+    &--danger {
+      background: #FFF0F0;
+      border: 1px solid $organic-border-danger;
+    }
+  }
+
+  &__banner-title {
+    display: block;
+    font-size: $font-size-sm;
+    font-weight: $font-weight-bold;
+    color: $organic-text-primary;
+    margin-bottom: 4px;
+
+    &--danger {
+      color: $organic-error-strong;
+      font-size: $font-size-base;
+    }
+  }
+
+  &__banner-desc {
+    display: block;
+    font-size: $font-size-xs;
+    color: $organic-text-secondary;
+    line-height: 1.5;
+  }
+
+  // ===== Metrics Row =====
+  &__metrics-grid {
+    display: flex;
+    flex-direction: row;
+    gap: $spacing-sm;
+    margin-top: $spacing-xs;
+  }
+
+  &__metric-box {
+    flex: 1;
+    padding: $spacing-sm;
+    border-radius: $border-radius-medium;
+    background: $organic-bg-cream;
+  }
+
+  &__metric-label {
+    display: block;
+    font-size: $font-size-xs;
+    color: $organic-text-secondary;
+    margin-bottom: 2px;
+  }
+
+  &__metric-val {
+    display: block;
+    font-size: $font-size-base;
+    font-weight: $font-weight-bold;
+    color: $organic-text-primary;
+  }
+
+  &__metric-sub {
+    display: block;
+    font-size: 10px;
+    color: $organic-text-tertiary;
+    margin-top: 2px;
+  }
+
+  // ===== Emergency & Signals =====
+  &__signal-item {
+    padding: $spacing-sm 0;
+    border-bottom: 1px solid $organic-border-subtle;
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  &__signal-title {
+    display: block;
+    font-size: $font-size-sm;
+    font-weight: $font-weight-semibold;
+    color: $organic-text-primary;
+    margin-bottom: 2px;
+
+    &--red {
+      color: $organic-error-strong;
+    }
+  }
+
+  &__signal-action {
+    display: block;
+    font-size: $font-size-xs;
+    color: $organic-text-secondary;
+    line-height: 1.5;
+  }
+
+  &__list-block {
+    margin-top: $spacing-sm;
+  }
+
+  &__list-heading {
+    display: block;
+    font-size: $font-size-xs;
+    font-weight: $font-weight-bold;
+    color: $organic-text-primary;
+    margin-bottom: 4px;
+  }
+
+  &__list-line {
+    display: block;
+    font-size: $font-size-xs;
+    color: $organic-text-secondary;
+    line-height: 1.6;
+  }
+
+  // ===== Weekly Focus =====
+  &__section-title {
+    display: block;
+    font-size: $font-size-md;
+    font-weight: $font-weight-bold;
+    color: $organic-text-primary;
+    margin: $spacing-md 0 $spacing-sm;
+  }
+
+  &__focus-item {
+    margin-bottom: $spacing-md;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  &__focus-header {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+
+  &__focus-icon {
+    font-size: $font-size-base;
+    margin-right: 6px;
+  }
+
+  &__focus-title {
+    font-size: $font-size-sm;
+    font-weight: $font-weight-bold;
+    color: $organic-text-primary;
+  }
+
+  &__focus-body {
+    display: block;
+    font-size: $font-size-sm;
+    color: $organic-text-secondary;
+    line-height: 1.6;
+  }
+
+  // ===== Tabs & Checklist =====
+  &__tabs {
+    display: flex;
+    flex-direction: row;
+    gap: $spacing-sm;
+    margin: $spacing-lg 0 $spacing-md;
+  }
+
+  &__task-row {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    padding: $spacing-md 0;
+    border-bottom: 1px solid $organic-border-subtle;
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  &__checkbox {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 2px solid $organic-primary-main;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: $spacing-md;
+    margin-top: 2px;
+    flex-shrink: 0;
+
+    &--checked {
+      background: $organic-primary-main;
+    }
+  }
+
+  &__checkbox-mark {
+    font-size: 13px;
+    color: #FFFFFF;
+    font-weight: $font-weight-bold;
+  }
+
+  &__task-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__task-title-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+
+  &__task-title {
+    font-size: $font-size-sm;
+    font-weight: $font-weight-semibold;
+    color: $organic-text-primary;
+
+    &--done {
+      text-decoration: line-through;
+      color: $organic-text-tertiary;
+    }
+  }
+
+  &__task-temp-badge {
+    padding: 1px 6px;
+    border-radius: $radius-pill;
+    background: $organic-warning;
+  }
+
+  &__task-temp-text {
+    font-size: 10px;
+    font-weight: $font-weight-semibold;
+    color: $organic-text-primary;
+  }
+
+  &__task-desc {
+    display: block;
+    font-size: $font-size-xs;
+    color: $organic-text-secondary;
+    line-height: 1.5;
+  }
+
+  // ===== Modal Form =====
+  &__modal-scroll {
+    max-height: 62vh;
+  }
+
+  &__field {
+    margin-bottom: $spacing-md;
+  }
+
+  &__field-label {
+    display: block;
+    font-size: $font-size-sm;
+    font-weight: $font-weight-semibold;
+    color: $organic-text-primary;
+    margin-bottom: 6px;
+  }
+
+  &__field-hint {
+    display: block;
+    font-size: $font-size-xs;
+    color: $organic-text-tertiary;
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+
+  &__text-input {
+    padding: $spacing-sm $spacing-md;
+    border-radius: $border-radius-medium;
+    background: $organic-bg-cream;
+    border: 1px solid $organic-border-light;
+    font-size: $font-size-sm;
+    color: $organic-text-primary;
+  }
+
+  &__chips {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: $spacing-xs;
+  }
+
+  &__chip {
+    padding: 6px $spacing-md;
+    border-radius: $radius-pill;
+    background: $organic-bg-cream;
+    border: 1px solid $organic-border-light;
+
+    &--active {
+      background: $organic-primary-pale;
+      border-color: $organic-primary-main;
+    }
+
+    &--warn-active {
+      background: #FFF3E0;
+      border-color: #FFA726;
+    }
+
+    &--danger-active {
+      background: #FFF0F0;
+      border-color: $organic-error-strong;
+    }
+  }
+
+  &__chip-text {
+    font-size: $font-size-xs;
+    color: $organic-text-secondary;
+
+    &--active {
+      color: $organic-text-primary;
+      font-weight: $font-weight-semibold;
+    }
+  }
+
+  &__modal-footer {
+    margin-top: $spacing-md;
+    padding-bottom: $spacing-md;
+  }
+}
