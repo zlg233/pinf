@@ -21,7 +21,7 @@
       </form>
     </section>
     <div id="workspace" hidden>
-      <nav aria-label="工作区"><button id="queue-tab" aria-pressed="true">片段审核</button><button id="docs-tab" aria-pressed="false">文档管理</button></nav>
+      <nav aria-label="工作区"><button id="queue-tab" aria-pressed="true">片段审核</button><button id="docs-tab" aria-pressed="false">文档管理</button><button id="releases-tab" aria-pressed="false">版本发布</button></nav>
       <section class="panel" id="queue">
         <div class="heading"><h1>审核队列</h1><label>审核状态<select id="status"><option value="pending_review">待审核</option><option value="pending_screen">待初筛</option><option value="approved">已批准</option><option value="rejected">已驳回</option></select></label></div>
         <div id="doc-filter" hidden><span></span> <button id="all-docs">查看全部文档片段</button></div>
@@ -34,6 +34,7 @@
         <form id="review-form"><label>审核意见（可选）<textarea name="note" rows="3"></textarea></label><div class="actions"><button value="approved" class="primary">批准</button><button value="rejected">驳回</button></div></form>
       </section>
       <section id="documents" hidden><div class="panel"><h1>文档管理</h1><details><summary>上传知识库资料（PDF / 图片 / Word）</summary><form id="upload-form"><label>文档标题<input name="title" required></label><label>资料文件<input name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,application/pdf,image/png,image/jpeg,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label><label class="check"><input name="allow_third_party" type="checkbox" checked>允许发送至云端 MinerU 解析识别（敏感资料请先脱敏或取消勾选）</label><button class="primary">上传文档</button></form></details><div id="docs-list"></div><div class="pager" id="docs-pager"></div></div></section>
+      <section id="releases" hidden><div class="panel"><h1>知识库版本发布</h1><p id="release-summary"></p><form id="publish-form"><label>版本备注（可选）<input name="note" placeholder="例如：新增早产儿喂养指南第 1 批"></label><button class="primary" id="publish-btn">一键发布到线上知识库</button></form><h2>历史版本</h2><div id="releases-list"></div></div></section>
     </div>
   </main>
 </body>
