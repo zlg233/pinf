@@ -223,11 +223,15 @@ def create_release(current_user):
     data = request.get_json(silent=True)
     if data is not None and not isinstance(data, dict):
         return _error('请求参数格式错误', 400)
-    note = (data or {}).get('note', '')
+    payload = data or {}
+    note = payload.get('note', '')
+    mode = payload.get('mode', 'merge')
     if not isinstance(note, str):
         return _error('版本备注须为文本', 400)
+    if not isinstance(mode, str):
+        return _error('发布模式须为文本', 400)
     try:
-        release, created = publish_release(current_user.id, note=note)
+        release, created = publish_release(current_user.id, note=note, mode=mode)
     except ReleaseError as exc:
         return _error(str(exc), exc.status_code)
     return jsonify(status='success', data=release), (201 if created else 200)
@@ -236,8 +240,14 @@ def create_release(current_user):
 @admin_kb_bp.post('/releases/<int:release_id>/rollback')
 @admin_required
 def rollback_kb_release(current_user, release_id):
+    data = request.get_json(silent=True)
+    if data is not None and not isinstance(data, dict):
+        return _error('请求参数格式错误', 400)
+    mode = (data or {}).get('mode', 'merge')
+    if not isinstance(mode, str):
+        return _error('发布模式须为文本', 400)
     try:
-        release = rollback_release(release_id, current_user.id)
+        release = rollback_release(release_id, current_user.id, mode=mode)
     except ReleaseError as exc:
         return _error(str(exc), exc.status_code)
     return jsonify(status='success', data=release)
