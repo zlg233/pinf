@@ -18,11 +18,15 @@ export default defineAppConfig({
       root: 'pages/growth',
       pages: ['index'],
     },
+    {
+      root: 'pages/care-plan',
+      pages: ['index'],
+    },
   ],
   preloadRule: {
     'pages/index/index': {
       network: 'all',
-      packages: ['pages/growth'],
+      packages: ['pages/growth', 'pages/care-plan'],
     },
   },
   window: {

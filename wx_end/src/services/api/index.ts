@@ -7,3 +7,4 @@ export * from './content';
 export * from './chat';
 export * from './notifications';
 export * from './devices';
+export * from './carePlan';

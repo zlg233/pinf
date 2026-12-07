@@ -19,8 +19,11 @@ import { useAuthStore } from '@/store';
 import { useFeaturesStore } from '@/store/features';
 import { calculateBabyAge, formatDetailedAge } from '@/utils/ageCalculator';
 import { formatAppointmentDateBadge, getAppointmentEffectiveStatus } from '@/utils/appointment';
+import { getCurrentBabyCarePlan } from '@/services/api/carePlan';
+import { formatTaskCompletionLabel, getRiskBadgeMeta } from '@/domain/carePlan/presenter';
 import { notify } from '@/utils/feedback';
 import type { CreateBabyInput, UpdateBabyInput } from '@/types/baby';
+import type { CurrentCarePlanData } from '@/types/carePlan';
 
 import './index.scss';
 
@@ -93,6 +96,7 @@ export default function Index() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showGrowthModal, setShowGrowthModal] = useState(false);
   const [showAppointmentModal, setShowAppointmentModal] = useState(false);
+  const [carePlanSummary, setCarePlanSummary] = useState<CurrentCarePlanData | null>(null);
 
   // ========== Greeting ==========
   const [greeting, setGreeting] = useState<Greeting>(() => getGreeting());
@@ -109,12 +113,22 @@ export default function Index() {
     if (isAuthenticated) {
       initialize().catch(() => {});
       fetchAppointments().catch(() => {});
+      if (currentBaby?.id) {
+        getCurrentBabyCarePlan(currentBaby.id, { auto: 1 })
+          .then(setCarePlanSummary)
+          .catch(() => {});
+      }
     }
   });
 
   useEffect(() => {
     if (currentBaby?.id) {
       fetchGrowth(currentBaby.id).catch(() => {});
+      getCurrentBabyCarePlan(currentBaby.id, { auto: 1 })
+        .then(setCarePlanSummary)
+        .catch(() => setCarePlanSummary(null));
+    } else {
+      setCarePlanSummary(null);
     }
   }, [currentBaby?.id, fetchGrowth]);
 
@@ -174,6 +188,9 @@ export default function Index() {
       await fetchBabies();
       if (currentBaby?.id) {
         await fetchGrowth(currentBaby.id);
+        await getCurrentBabyCarePlan(currentBaby.id, { auto: 1 })
+          .then(setCarePlanSummary)
+          .catch(() => {});
       }
       await fetchAppointments();
     } finally {
@@ -200,6 +217,12 @@ export default function Index() {
 
   // ========== Action Items ==========
   const actionItems = [
+    {
+      id: 'care-plan',
+      title: '护理计划',
+      icon: '🩺',
+      onClick: () => Taro.navigateTo({ url: '/pages/care-plan/index' }),
+    },
     {
       id: 'growth',
       title: '成长曲线',
@@ -297,6 +320,51 @@ export default function Index() {
               <View className="index__add-baby-text">
                 <Text className="index__add-baby-title">添加宝宝</Text>
                 <Text className="index__add-baby-subtitle">开始记录美好时光</Text>
+              </View>
+            </View>
+          </OrganicCard>
+        )}
+
+        {/* Care Plan Summary Card */}
+        {currentBaby && (
+          <OrganicCard
+            shadow
+            style={{ marginBottom: '20px' }}
+            onPress={() => Taro.navigateTo({ url: '/pages/care-plan/index' })}
+          >
+            <View className="index__care-summary">
+              <View className="index__care-summary-top">
+                <View className="index__care-summary-title-row">
+                  <Text className="index__care-summary-title">本周专属护理计划</Text>
+                  {carePlanSummary?.plan && (
+                    <View className="index__care-stage-tag">
+                      <Text className="index__care-stage-text">
+                        {carePlanSummary.plan.stageCode} · {carePlanSummary.plan.planContent.stageName}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                {carePlanSummary?.plan && (() => {
+                  const meta = getRiskBadgeMeta(carePlanSummary.plan.riskLevel);
+                  return (
+                    <View className={`index__care-risk index__care-risk--${meta.tone}`}>
+                      <Text className="index__care-risk-text">
+                        {meta.icon} {meta.shortLabel}
+                      </Text>
+                    </View>
+                  );
+                })()}
+              </View>
+              <Text className="index__care-summary-desc">
+                {carePlanSummary?.plan
+                  ? getRiskBadgeMeta(carePlanSummary.plan.riskLevel).summary
+                  : '按矫正月龄智能生成喂养观察、生长监测与日常照护任务'}
+              </Text>
+              <View className="index__care-summary-footer">
+                <Text className="index__care-progress-text">
+                  {formatTaskCompletionLabel(carePlanSummary?.taskProgress)}
+                </Text>
+                <Text className="index__section-link">查看与打卡 ›</Text>
               </View>
             </View>
           </OrganicCard>

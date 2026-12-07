@@ -461,4 +461,87 @@
     font-weight: $font-weight-medium;
     color: $organic-primary-main;
   }
+
+  // ===== Care Plan Home Summary =====
+  &__care-summary-top {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: $spacing-xs;
+  }
+
+  &__care-summary-title-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: $spacing-xs;
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__care-summary-title {
+    font-size: $font-size-base;
+    font-weight: $font-weight-bold;
+    color: $organic-text-primary;
+  }
+
+  &__care-stage-tag {
+    padding: 2px $spacing-sm;
+    border-radius: $radius-pill;
+    background: $organic-primary-pale;
+  }
+
+  &__care-stage-text {
+    font-size: 11px;
+    color: $organic-text-primary;
+    font-weight: $font-weight-semibold;
+  }
+
+  &__care-risk {
+    padding: 3px $spacing-sm;
+    border-radius: $radius-pill;
+    flex-shrink: 0;
+
+    &--success {
+      background: $organic-accent-mint;
+    }
+
+    &--warning {
+      background: $organic-warning;
+    }
+
+    &--danger {
+      background: $organic-error;
+    }
+  }
+
+  &__care-risk-text {
+    font-size: 11px;
+    font-weight: $font-weight-semibold;
+    color: $organic-text-primary;
+  }
+
+  &__care-summary-desc {
+    display: block;
+    font-size: $font-size-xs;
+    color: $organic-text-secondary;
+    line-height: 1.5;
+    margin-bottom: $spacing-sm;
+  }
+
+  &__care-summary-footer {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: $spacing-xs;
+    border-top: 1px solid $organic-border-subtle;
+  }
+
+  &__care-progress-text {
+    font-size: $font-size-xs;
+    font-weight: $font-weight-semibold;
+    color: $organic-text-primary;
+  }
 }
