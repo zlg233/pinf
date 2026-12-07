@@ -28,9 +28,8 @@ CONTEXT_FOOTER = (
     "【要求】优先依据以上资料回答；资料没有直接回答时，明确说明"
     "“现有资料不足以回答”，不要编造；涉及急症（发热、呼吸困难、"
     "喂养困难、精神反应差）先建议立即就医。"
-    "引用资料时，在句子中写明《资料全称》（照抄上面的书名号内容，"
-    "不要缩写、不要只写编号）；回答末尾另起一行输出"
-    "“参考资料：《X》《Y》”，只列实际用到的资料。"
+    "引用资料时，在句子中自然写明《资料全称》（照抄上面的书名号内容，"
+    "不要缩写、不要只写编号）；不要在回答末尾单独另起一行罗列文献清单。"
 )
 
 EXTENSION_KEY = "rag_service"
@@ -86,12 +85,12 @@ class QueryEmbedder:
             self._tokenizer, self._session = tokenizer, session
             self.model_id = f"{manifest['repo']}@{manifest['revision']}:int8:mean:l2"
 
-    def encode(self, text):
-        query = prepare_query_text(text)
-        if not query:
-            raise EmbeddingUnavailable("empty query")
+    def _encode_raw(self, text):
+        cleaned = (text or "").strip()
+        if not cleaned:
+            raise EmbeddingUnavailable("empty text")
         self._load()
-        ids = self._tokenizer.encode(query).ids[:MAX_TOKENS]
+        ids = self._tokenizer.encode(cleaned).ids[:MAX_TOKENS]
         if not ids:
             raise EmbeddingUnavailable("tokenizer produced no tokens")
         inputs = {
@@ -104,6 +103,15 @@ class QueryEmbedder:
         pooled = output.mean(axis=1)[0] if output.ndim == 3 else output[0]
         pooled = pooled / max(float(np.linalg.norm(pooled)), 1e-12)
         return np.asarray(pooled, dtype=np.float32)
+
+    def encode(self, text):
+        query = prepare_query_text(text)
+        if not query:
+            raise EmbeddingUnavailable("empty query")
+        return self._encode_raw(query)
+
+    def encode_passage(self, text):
+        return self._encode_raw(text)
 
 
 def rank_scores(scores, top_k=3, min_score=0.55):
@@ -213,17 +221,41 @@ class ApprovedChunkStore:
         self._rows = []
         self._matrix = None
 
+    def invalidate(self):
+        with self._lock:
+            self._version = None
+
+    def _active_release_id(self):
+        from models import db
+        from models.kb import KbRelease
+
+        try:
+            row = (
+                db.session.query(KbRelease.id)
+                .filter(KbRelease.is_active.is_(True))
+                .first()
+            )
+            return row[0] if row else None
+        except Exception:  # noqa: BLE001 - 独立单测可能只建 rag_chunks 表
+            return None
+
     def load(self):
         from models import db
         from models.rag_chunk import RagChunk
 
         with self._lock:
             approved = RagChunk.review_status == "approved"
-            version = tuple(
-                db.session.query(func.count(RagChunk.id), func.max(RagChunk.imported_at))
+            stats = tuple(
+                db.session.query(
+                    func.count(RagChunk.id),
+                    func.max(RagChunk.imported_at),
+                    func.min(RagChunk.id),
+                    func.max(RagChunk.id),
+                )
                 .filter(approved)
                 .one()
             )
+            version = stats + (self._active_release_id(),)
             if version == self._version:
                 return self._matrix, self._rows
 
@@ -273,7 +305,12 @@ class RagService:
                 return []
             picks = rank_scores(matrix @ vector, self.top_k, self.min_score)
             return [
-                {"content": rows[index]["content"], "meta": rows[index].get("meta", {}), "score": score}
+                {
+                    "id": rows[index].get("id", ""),
+                    "content": rows[index]["content"],
+                    "meta": rows[index].get("meta", {}),
+                    "score": score,
+                }
                 for index, score in picks
             ]
         except Exception:  # noqa: BLE001 - 检索失败必须降级，不能让聊天 500

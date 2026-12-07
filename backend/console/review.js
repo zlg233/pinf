@@ -12,6 +12,8 @@ function message(text, error = false) {
 function clearPdf() {
   $('pdf').removeAttribute('src');
   $('pdf').hidden = true;
+  $('source-img').removeAttribute('src');
+  $('source-img').hidden = true;
   $('source-link').removeAttribute('href');
   $('source-link').hidden = true;
   if (state.pdf) URL.revokeObjectURL(state.pdf);
@@ -31,8 +33,9 @@ function logout() {
   $('login-panel').hidden = false;
   $('doc-filter').hidden = true;
   $('status').value = 'pending_review';
-  for (const id of ['content','record','locator','screen','docs-list','chunks-list','docs-pager','chunks-pager']) $(id).replaceChildren();
+  for (const id of ['content','record','locator','screen','docs-list','chunks-list','docs-pager','chunks-pager','releases-list','release-summary']) $(id).replaceChildren();
   $('upload-form').reset();
+  $('publish-form').reset();
   $('login-form').reset();
   $('login-form').elements.phone.focus();
 }
@@ -48,11 +51,16 @@ async function request(path, options = {}, pdf = false) {
   }
   if (pdf && res.ok) {
     const blob = await res.blob();
-    if (blob.type.split(';')[0] !== 'application/pdf') throw new Error('原文响应格式异常，请重新获取 PDF。');
+    const mime = blob.type.split(';')[0];
+    const allowed = [
+      'application/pdf', 'image/png', 'image/jpeg', 'image/webp',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ];
+    if (!allowed.includes(mime)) throw new Error('原件响应格式异常，请重新获取。');
     return blob;
   }
   const json = (res.headers.get('content-type') || '').includes('json') ? await res.json() : {};
-  if (!res.ok) throw Object.assign(new Error(json.message || ({413:'PDF 文件过大。',415:'请上传有效的 PDF 文件。'}[res.status]) || '请求失败（HTTP ' + res.status + '）'), { status: res.status, data: json.data });
+  if (!res.ok) throw Object.assign(new Error(json.message || ({413:'上传文件过大。',415:'请上传有效的 PDF、图片或 DOCX 文件。'}[res.status]) || '请求失败（HTTP ' + res.status + '）'), { status: res.status, data: json.data });
   return { ...json, httpStatus: res.status };
 }
 function jsonPost(data) {
@@ -82,11 +90,13 @@ function button(title, action, disabled = false) {
   el.onclick = () => run(action);
   return el;
 }
-function view(docs) {
-  $('documents').hidden = !docs;
-  $('queue').hidden = docs;
-  $('docs-tab').setAttribute('aria-pressed', String(docs));
-  $('queue-tab').setAttribute('aria-pressed', String(!docs));
+function view(tab) {
+  $('queue').hidden = tab !== 'chunks';
+  $('documents').hidden = tab !== 'docs';
+  $('releases').hidden = tab !== 'releases';
+  $('queue-tab').setAttribute('aria-pressed', String(tab === 'chunks'));
+  $('docs-tab').setAttribute('aria-pressed', String(tab === 'docs'));
+  $('releases-tab').setAttribute('aria-pressed', String(tab === 'releases'));
 }
 function date(value) { return value ? new Date(value).toLocaleString('zh-CN', {hour12:false}) : '—'; }
 function audit(item) {
@@ -118,9 +128,18 @@ function row(kind,item) {
   const meta = document.createElement('small');
   const docs = kind === 'docs';
   title.textContent = docs ? item.title : (item.content.length > 100 ? item.content.slice(0,100) + '…' : item.content);
-  meta.textContent = docs ? [labels[item.status] || item.status, item.pages ? item.pages + ' 页' : '页数待定', date(item.created_at)].join(' · ') : ['文档 #' + item.document_id, '序号 ' + item.seq, item.locator, labels[item.review_status]].join(' · ');
+  meta.textContent = docs ? [labels[item.status] || item.status, item.pages ? item.pages + ' 页' : '页数待定', item.failure_reason ? '原因：' + item.failure_reason : '', date(item.created_at)].filter(Boolean).join(' · ') : ['文档 #' + item.document_id, '序号 ' + item.seq, item.locator, labels[item.review_status]].join(' · ');
   summary.append(title,meta);
-  el.append(summary, button(docs ? '查看片段' : '对照审核', async () => {
+  if (docs && item.status === 'failed' && item.allow_third_party) {
+    el.append(summary, button('重试解析', async () => {
+      await request(base + '/documents/' + item.id + '/retry', { method: 'POST' });
+      await list('docs', state.docs);
+      message('已重新加入解析队列。');
+    }));
+  } else {
+    el.append(summary);
+  }
+  el.append(button(docs ? '查看片段' : '对照审核', async () => {
     if (docs) return selectDocument(item);
     detail(item);
     $('detail').scrollIntoView({block:'start'});
@@ -130,7 +149,7 @@ function row(kind,item) {
 }
 async function list(kind, page, keepDetail = false) {
   const docs = kind === 'docs';
-  view(docs);
+  view(kind);
   if (!keepDetail) clearDetail();
   const container = $(kind + '-list');
   const pager = $(kind + '-pager');
@@ -173,6 +192,52 @@ $('login-form').onsubmit = event => {
 $('logout').onclick = () => { logout(); message('已退出登录。'); };
 $('docs-tab').onclick = () => run(() => list('docs',state.docs));
 $('queue-tab').onclick = () => run(() => list('chunks',state.chunks));
+$('releases-tab').onclick = () => run(() => loadReleases());
+async function loadReleases() {
+  view('releases');
+  clearDetail();
+  const container = $('releases-list');
+  container.textContent = '加载中…';
+  const { data } = await request(base + '/releases');
+  $('release-summary').textContent = '当前已批准片段共 ' + data.approved_count + ' 条'
+    + (data.active_release_id ? ' · 当前生效版本 #' + data.active_release_id : ' · 尚未发布任何版本')
+    + (data.has_unpublished_changes ? ' · 有未发布的审核变更' : ' · 线上已是最新版本');
+  $('publish-btn').disabled = data.approved_count === 0;
+  if (!data.releases.length) {
+    container.textContent = '尚无发布记录。请先在“片段审核”中批准内容，再点击上方按钮发布。';
+    message('');
+    return;
+  }
+  container.replaceChildren(...data.releases.map(rel => {
+    const el = document.createElement('div'); el.className = 'row';
+    const summary = document.createElement('div');
+    const title = document.createElement('strong');
+    const meta = document.createElement('small');
+    title.textContent = '版本 #' + rel.id + (rel.is_active ? '（当前生效）' : '') + (rel.note ? ' · ' + rel.note : '');
+    meta.textContent = [rel.chunk_count + ' 条片段', '发布人 #' + rel.released_by, date(rel.released_at), '指纹 ' + rel.release_key.slice(0, 8)].join(' · ');
+    summary.append(title, meta);
+    el.append(summary);
+    if (!rel.is_active) {
+      el.append(button('回滚到此版本', async () => {
+        await request(base + '/releases/' + rel.id + '/rollback', { method: 'POST' });
+        await loadReleases();
+        message('已回滚到版本 #' + rel.id + '，线上检索已同步更新。');
+      }));
+    }
+    return el;
+  }));
+  message('');
+}
+$('publish-form').onsubmit = event => {
+  event.preventDefault();
+  run(async () => {
+    const note = event.target.elements.note.value.trim();
+    const res = await request(base + '/releases', jsonPost({ note }));
+    event.target.reset();
+    await loadReleases();
+    message(res.httpStatus === 201 ? '版本 #' + res.data.id + ' 发布成功，线上知识库已更新。' : '当前已批准片段与版本 #' + res.data.id + ' 一致，无需重复发布。');
+  });
+};
 $('status').onchange = () => run(() => list('chunks',1));
 $('all-docs').onclick = () => run(() => selectDocument(null));
 $('upload-form').onsubmit = event => {
@@ -183,7 +248,7 @@ $('upload-form').onsubmit = event => {
     payload.set('allow_third_party', String(form.elements.allow_third_party.checked));
     const response = await request(base + '/documents', {method:'POST', body:payload});
     form.reset();
-    const result = response.httpStatus === 201 ? '文档已接收。' : '相同 PDF 已存在，已复用原文档。';
+    const result = response.httpStatus === 201 ? '文档已接收，等待后台自动解析。' : '相同文件已存在，已复用原文档。';
     try { await list('docs',1); message(result); }
     catch (error) { throw new Error(result + error.message); }
   });
@@ -192,14 +257,25 @@ $('source').onclick = () => run(async () => {
   const { document_id, locator } = state.chunk;
   const { data } = await request(base + '/documents/' + document_id);
   const blob = await request(data.source_url, {}, true);
+  const mime = blob.type.split(';')[0];
   const page = /^pdf:([1-9]\d*)(?::|$)/i.exec(locator)?.[1];
   clearPdf();
   state.pdf = URL.createObjectURL(blob);
-  const url = state.pdf + (page ? '#page=' + page : '');
-  $('pdf').src = $('source-link').href = url;
-  $('pdf').hidden = $('source-link').hidden = false;
+  const url = mime === 'application/pdf' && page ? state.pdf + '#page=' + page : state.pdf;
+  $('source-link').href = url;
+  $('source-link').hidden = false;
+  if (mime === 'application/pdf') {
+    $('pdf').src = url;
+    $('pdf').hidden = false;
+    message(page ? '已打开原文第 ' + page + ' 页。' : '原文未标注页码，已从首页打开。');
+  } else if (mime.startsWith('image/')) {
+    $('source-img').src = url;
+    $('source-img').hidden = false;
+    message('已加载图片原件。');
+  } else {
+    message('当前原件为 Word 文档，请点击链接下载后对照查看。');
+  }
   $('source').hidden = true;
-  message(page ? '已打开原文第 ' + page + ' 页。' : '原文未标注页码，已从首页打开。');
 });
 $('review-form').onsubmit = event => {
   event.preventDefault();

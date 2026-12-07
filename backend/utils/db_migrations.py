@@ -180,6 +180,10 @@ _MIGRATIONS = [
     },
     {"id": "2026_11_27_create_kb_tables", "apply": _create_kb_tables},
     {
+        "id": "2026_12_07_add_sources_to_chat_messages",
+        "sql": "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS sources JSONB",
+    },
+    {
         "id": "2026_12_07_create_baby_care_profiles",
         "sql": (
             "CREATE TABLE IF NOT EXISTS baby_care_profiles ("

@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, Textarea } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 
+import { Modal } from '@/components/ui/Modal';
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { getChatHistory, sendChatMessage, clearChatHistory } from '@/services/api/chat';
 import { useAuthStore } from '@/store';
@@ -21,7 +22,13 @@ import { useBabyStore } from '@/store/babyStore';
 import { useFeaturesStore } from '@/store/features';
 import { confirm, notify } from '@/utils/feedback';
 
-import type { ChatHistoryItem, ChatMessage } from '@/types/chat';
+import type { ChatHistoryItem, ChatMessage, ChatSource } from '@/types/chat';
+
+import {
+  attachSourcesToAiMessage,
+  formatSourceDetail,
+  parseAiMessageDisplay,
+} from './sources';
 
 import './index.scss';
 
@@ -109,6 +116,7 @@ export default function QAPage() {
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [formError, setFormError] = useState('');
+  const [activeSources, setActiveSources] = useState<ChatSource[] | null>(null);
 
   const babyId = currentBaby?.id;
   const headerSubtitle = useMemo(
@@ -178,13 +186,14 @@ export default function QAPage() {
         history: toHistoryPayload(messages),
       });
 
-      // 替换乐观消息为真实消息，追加 AI 回复
+      // 替换乐观消息为真实消息，追加 AI 回复（携带结构化引用来源）
+      const aiMessageWithSources = attachSourcesToAiMessage(data.aiMessage, data.sources);
       setMessages((prev) => {
         const next = prev.filter(
           (item) => item.messageId !== optimisticMessage.messageId,
         );
         next.push(data.userMessage as UiMessage);
-        next.push(data.aiMessage as UiMessage);
+        next.push(aiMessageWithSources as UiMessage);
         return sortByTimestamp(next);
       });
     } catch (error: any) {
@@ -248,6 +257,10 @@ export default function QAPage() {
   const renderMessageBubble = (message: UiMessage, index: number) => {
     const isUser = message.role === 'user';
     const isFailed = message.status === 'failed';
+    const aiDisplay = !isUser
+      ? parseAiMessageDisplay(message.content, message.sources)
+      : null;
+    const sources = aiDisplay?.sources || [];
 
     return (
       <View
@@ -272,11 +285,41 @@ export default function QAPage() {
           <View
             className={`page-qa__bubble${isUser ? ' page-qa__bubble--user' : ' page-qa__bubble--ai'}${isFailed ? ' page-qa__bubble--failed' : ''}`}
           >
-            <Text
-              className={`page-qa__bubble-text${isUser ? ' page-qa__bubble-text--user' : ' page-qa__bubble-text--ai'}`}
-            >
-              {message.content}
-            </Text>
+            {isUser ? (
+              <Text className="page-qa__bubble-text page-qa__bubble-text--user">
+                {message.content}
+              </Text>
+            ) : (
+              <View className="page-qa__ai-body">
+                {(aiDisplay?.paragraphs || []).map((segments, pIdx) => (
+                  <View key={pIdx} className="page-qa__paragraph">
+                    {segments.map((seg, sIdx) => (
+                      <Text
+                        key={sIdx}
+                        className={`page-qa__bubble-text page-qa__bubble-text--ai${seg.bold ? ' page-qa__bubble-text--bold' : ''}`}
+                      >
+                        {seg.text}
+                      </Text>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {sources.length > 0 && (
+              <View className="page-qa__sources-footer">
+                <View
+                  className="page-qa__sources-trigger"
+                  hoverClass="page-qa__sources-trigger--pressed"
+                  onClick={() => setActiveSources(sources)}
+                >
+                  <Text className="page-qa__sources-trigger-text">
+                    参考文献（{sources.length}）
+                  </Text>
+                  <Text className="page-qa__sources-trigger-arrow">›</Text>
+                </View>
+              </View>
+            )}
           </View>
 
           {/* 元信息：时间 + 状态 */}
@@ -415,6 +458,46 @@ export default function QAPage() {
             </Text>
           </View>
         </View>
+
+        {/* ═══════════════════════════════════════════
+            参考文献悬浮窗（复用公共 Modal）
+            ═══════════════════════════════════════════ */}
+        <Modal
+          visible={activeSources !== null}
+          onClose={() => setActiveSources(null)}
+          title={`参考文献（${activeSources?.length || 0}）`}
+        >
+          <View className="page-qa__sources-modal">
+            <ScrollView scrollY className="page-qa__sources-modal-list">
+              {(activeSources || []).map((source, idx) => {
+                const detail = formatSourceDetail(source);
+                return (
+                  <View
+                    key={`${source.id || source.title}-${idx}`}
+                    className="page-qa__sources-modal-item"
+                  >
+                    <View className="page-qa__sources-modal-index">
+                      <Text className="page-qa__sources-modal-index-text">
+                        {idx + 1}
+                      </Text>
+                    </View>
+                    <View className="page-qa__sources-modal-info">
+                      <Text className="page-qa__sources-modal-title">
+                        {detail.title}
+                      </Text>
+                      <Text className="page-qa__sources-modal-meta">
+                        {detail.locationText}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
+            <Text className="page-qa__sources-modal-note">
+              以上资料均来自早护通已审核知识库，仅供日常照护参考，不替代医生面诊。
+            </Text>
+          </View>
+        </Modal>
       </View>
     </OrganicBackground>
   );

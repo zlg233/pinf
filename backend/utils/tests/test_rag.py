@@ -84,7 +84,10 @@ def test_注入保留用户原话():
 
 def test_检索命中按分数返回():
     matrix = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
-    rows = [{"content": "相关", "meta": {"title": "A"}}, {"content": "无关", "meta": {"title": "B"}}]
+    rows = [
+        {"id": "chunk-a", "content": "相关", "meta": {"title": "A"}},
+        {"id": "chunk-b", "content": "无关", "meta": {"title": "B"}},
+    ]
     service = RagService(
         FakeEmbedder(np.array([1.0, 0.0], dtype=np.float32)),
         FakeStore(matrix, rows),
@@ -93,6 +96,7 @@ def test_检索命中按分数返回():
     )
     hits = service.retrieve("随访")
     assert len(hits) == 1
+    assert hits[0]["id"] == "chunk-a"
     assert hits[0]["content"] == "相关"
 
 
@@ -211,7 +215,7 @@ def test_要求块规定引用格式():
     from utils.rag import CONTEXT_FOOTER
 
     assert "《" in CONTEXT_FOOTER
-    assert "参考资料" in CONTEXT_FOOTER
+    assert "参考资料" not in CONTEXT_FOOTER
 
 
 def test_快照行映射跳过坏数据():

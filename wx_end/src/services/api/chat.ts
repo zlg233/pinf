@@ -1,8 +1,8 @@
 import { api } from './client';
-import type { ChatMessage, ChatPagination, SendChatPayload } from '@/types/chat';
+import type { ChatMessage, ChatPagination, ChatSource, SendChatPayload } from '@/types/chat';
 
 interface ApiResponse<T> { status: string; message?: string; data: T; }
-interface ChatSendData { userMessage: ChatMessage; aiMessage: ChatMessage; }
+interface ChatSendData { userMessage: ChatMessage; aiMessage: ChatMessage; sources?: ChatSource[]; }
 interface ChatHistoryApiResponse extends ApiResponse<ChatMessage[]> { pagination: ChatPagination; }
 export interface ChatHistoryParams { page?: number; per_page?: number; babyId?: number; }
 

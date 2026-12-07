@@ -293,7 +293,7 @@
 
 .page-qa__bubble-text {
   font-size: $font-size-sm;
-  line-height: 1.65;
+  line-height: 1.55;
 }
 
 .page-qa__bubble-text--user {
@@ -304,7 +304,130 @@
 
 .page-qa__bubble-text--ai {
   color: $organic-text-primary;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
+}
+
+.page-qa__bubble-text--bold {
+  font-weight: $font-weight-semibold;
+  color: $organic-text-primary;
+}
+
+.page-qa__ai-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.page-qa__paragraph {
+  line-height: 1.55;
+}
+
+// ── RAG Citations Trigger & Modal ──
+
+.page-qa__sources-footer {
+  margin-top: $spacing-sm;
+  padding-top: $spacing-xs + 2px;
+  border-top: 1px dashed $organic-border-subtle;
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+}
+
+.page-qa__sources-trigger {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: $radius-pill;
+  background-color: $organic-primary-pale;
+  border: 1px solid $organic-border-subtle;
+}
+
+.page-qa__sources-trigger--pressed {
+  opacity: 0.72;
+}
+
+.page-qa__sources-trigger-text {
+  font-size: $font-size-xs;
+  color: $organic-text-secondary;
+  font-weight: $font-weight-medium;
+}
+
+.page-qa__sources-trigger-arrow {
+  font-size: $font-size-sm;
+  color: $organic-text-tertiary;
+  line-height: 1;
+}
+
+.page-qa__sources-modal {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+  padding-bottom: $spacing-sm;
+}
+
+.page-qa__sources-modal-list {
+  max-height: 320px;
+}
+
+.page-qa__sources-modal-item {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: $spacing-sm;
+  padding: $spacing-sm $spacing-md;
+  margin-bottom: $spacing-xs;
+  border-radius: $radius-soft;
+  background-color: $organic-bg-cream;
+  border: 1px solid $organic-border-subtle;
+}
+
+.page-qa__sources-modal-index {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background-color: $organic-primary-pale;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.page-qa__sources-modal-index-text {
+  font-size: $font-size-xs;
+  color: $organic-text-primary;
+  font-weight: $font-weight-semibold;
+}
+
+.page-qa__sources-modal-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.page-qa__sources-modal-title {
+  font-size: $font-size-sm;
+  color: $organic-text-primary;
+  font-weight: $font-weight-medium;
+  line-height: 1.45;
+  word-break: break-all;
+}
+
+.page-qa__sources-modal-meta {
+  font-size: $font-size-xs;
+  color: $organic-text-tertiary;
+}
+
+.page-qa__sources-modal-note {
+  font-size: $font-size-xs;
+  color: $organic-text-tertiary;
+  line-height: 1.5;
+  padding-top: $spacing-xs;
+  border-top: 1px solid $organic-border-subtle;
 }
 
 // ═══════════════════════════════════════════════════

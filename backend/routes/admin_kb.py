@@ -2,7 +2,6 @@
 
 import hashlib
 import os
-import re
 import tempfile
 from pathlib import Path
 
@@ -15,6 +14,8 @@ from models import db
 from models.kb import KbChunk, KbDocument
 from routes.admin_content import _page_args
 from utils.auth import admin_required
+from utils.kb_formats import is_valid_raw_path, mime_for_raw_path, validate_uploaded_file
+from utils.kb_release import ReleaseError, get_release_overview, publish_release, rollback_release
 
 admin_kb_bp = Blueprint('admin_kb', __name__)
 REVIEW_STATES = ('pending_screen', 'pending_review', 'approved', 'rejected')
@@ -26,7 +27,8 @@ def _error(message, code):
 
 def _summary(doc):
     return dict(id=doc.id, title=doc.title, status=doc.status, pages=doc.pages,
-                created_at=doc.created_at.isoformat())
+                mime=doc.mime, allow_third_party=doc.allow_third_party,
+                failure_reason=doc.failure_reason, created_at=doc.created_at.isoformat())
 
 
 def _page(query, serialize):
@@ -50,7 +52,7 @@ def _chunk(row):
 @admin_required
 def upload_document(current_user):
     if request.mimetype != 'multipart/form-data':
-        return _error('请使用 multipart/form-data 上传 PDF', 415)
+        return _error('请使用 multipart/form-data 上传文档', 415)
     limit = current_app.config['KB_MAX_UPLOAD_BYTES']
     # 先限制整个 multipart 解析，再按文件字节精确校验；另留表单头和标题空间。
     envelope_limit = limit + 64 * 1024
@@ -67,13 +69,13 @@ def upload_document(current_user):
         consent = form.get('allow_third_party', 'false').strip().lower()
         if not file or not title or consent not in ('true', 'false', '1', '0'):
             return _error('请提供文件、标题和有效的第三方处理选项', 400)
-        return _store_document(file.stream, title, consent in ('true', '1'), limit)
+        return _store_document(file.stream, file.filename, title, consent in ('true', '1'), limit)
     finally:
         for _, uploaded in files.items(multi=True):
             uploaded.close()
 
 
-def _store_document(stream, title, consent, limit):
+def _store_document(stream, filename, title, consent, limit):
     directory = Path(current_app.config['KB_STORAGE_DIR'])
     directory.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256()
@@ -88,20 +90,19 @@ def _store_document(stream, title, consent, limit):
                     return _error('文件过大', 413)
                 digest.update(block)
                 output.write(block)
-            output.seek(0)
-            header = output.read(16)
-            output.seek(max(0, size - 1024))
-            if not re.match(rb'%PDF-\d\.\d[\r\n]', header) or not output.read().rstrip().endswith(b'%%EOF'):
-                return _error('文件格式不是完整的 PDF', 415)
+        try:
+            ext, mime = validate_uploaded_file(filename, path, size=size)
+        except ValueError as exc:
+            return _error(str(exc), 415)
         sha = digest.hexdigest()
-        key = f'{sha}.pdf'
+        key = f'{sha}{ext}'
         try:
             # 同目录硬链接让原件一次性可见；并发上传不会覆盖已发布的原件。
             os.link(path, directory / key)
         except FileExistsError:
             pass
         doc = KbDocument(sha256=sha, title=title, source_type='file', raw_path=key,
-                         mime='application/pdf', status='received', allow_third_party=consent)
+                         mime=mime, status='received', allow_third_party=consent)
         db.session.add(doc)
         try:
             db.session.commit()
@@ -142,15 +143,33 @@ def document_detail(current_user, doc_id):
 @admin_required
 def document_source(current_user, doc_id):
     doc = db.session.get(KbDocument, doc_id)
-    if doc is None or not re.fullmatch(r'[0-9a-f]{64}\.pdf', doc.raw_path) or doc.raw_path != f'{doc.sha256}.pdf':
+    if doc is None or not is_valid_raw_path(doc.raw_path, doc.sha256):
         return _error('原件不存在', 404)
     path = Path(current_app.config['KB_STORAGE_DIR']).resolve() / doc.raw_path
     if path.is_symlink() or not path.is_file():
         return _error('原件不存在', 404)
-    response = send_file(path, mimetype='application/pdf', download_name=doc.raw_path)
+    response = send_file(path, mimetype=mime_for_raw_path(doc.raw_path, doc.mime), download_name=doc.raw_path)
     response.cache_control.no_store = True
     response.cache_control.private = True
     return response
+
+
+@admin_kb_bp.post('/documents/<int:doc_id>/retry')
+@admin_required
+def retry_document(current_user, doc_id):
+    doc = db.session.get(KbDocument, doc_id)
+    if doc is None:
+        return _error('文档不存在', 404)
+    if doc.status != 'failed':
+        return _error('仅处理失败的文档支持重试', 409)
+    if not doc.allow_third_party:
+        return _error('该文档未允许第三方云端解析，请重新上传并勾选同意', 400)
+    doc.status = 'received'
+    doc.attempts = 0
+    doc.next_run_at = None
+    doc.failure_reason = None
+    db.session.commit()
+    return jsonify(status='success', data=_summary(doc))
 
 
 @admin_kb_bp.get('/chunks')
@@ -190,3 +209,35 @@ def review_chunk(current_user, chunk_id):
     if not changed:
         return jsonify(status='error', message='片段已处理或尚未进入待审队列', data=_chunk(chunk)), 409
     return jsonify(status='success', data=_chunk(chunk))
+
+
+@admin_kb_bp.get('/releases')
+@admin_required
+def list_releases(current_user):
+    return jsonify(status='success', data=get_release_overview())
+
+
+@admin_kb_bp.post('/releases')
+@admin_required
+def create_release(current_user):
+    data = request.get_json(silent=True)
+    if data is not None and not isinstance(data, dict):
+        return _error('请求参数格式错误', 400)
+    note = (data or {}).get('note', '')
+    if not isinstance(note, str):
+        return _error('版本备注须为文本', 400)
+    try:
+        release, created = publish_release(current_user.id, note=note)
+    except ReleaseError as exc:
+        return _error(str(exc), exc.status_code)
+    return jsonify(status='success', data=release), (201 if created else 200)
+
+
+@admin_kb_bp.post('/releases/<int:release_id>/rollback')
+@admin_required
+def rollback_kb_release(current_user, release_id):
+    try:
+        release = rollback_release(release_id, current_user.id)
+    except ReleaseError as exc:
+        return _error(str(exc), exc.status_code)
+    return jsonify(status='success', data=release)
