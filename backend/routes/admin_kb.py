@@ -15,6 +15,7 @@ from models.kb import KbChunk, KbDocument
 from routes.admin_content import _page_args
 from utils.auth import admin_required
 from utils.kb_formats import is_valid_raw_path, mime_for_raw_path, validate_uploaded_file
+from utils.kb_release import ReleaseError, get_release_overview, publish_release, rollback_release
 
 admin_kb_bp = Blueprint('admin_kb', __name__)
 REVIEW_STATES = ('pending_screen', 'pending_review', 'approved', 'rejected')
@@ -208,3 +209,35 @@ def review_chunk(current_user, chunk_id):
     if not changed:
         return jsonify(status='error', message='片段已处理或尚未进入待审队列', data=_chunk(chunk)), 409
     return jsonify(status='success', data=_chunk(chunk))
+
+
+@admin_kb_bp.get('/releases')
+@admin_required
+def list_releases(current_user):
+    return jsonify(status='success', data=get_release_overview())
+
+
+@admin_kb_bp.post('/releases')
+@admin_required
+def create_release(current_user):
+    data = request.get_json(silent=True)
+    if data is not None and not isinstance(data, dict):
+        return _error('请求参数格式错误', 400)
+    note = (data or {}).get('note', '')
+    if not isinstance(note, str):
+        return _error('版本备注须为文本', 400)
+    try:
+        release, created = publish_release(current_user.id, note=note)
+    except ReleaseError as exc:
+        return _error(str(exc), exc.status_code)
+    return jsonify(status='success', data=release), (201 if created else 200)
+
+
+@admin_kb_bp.post('/releases/<int:release_id>/rollback')
+@admin_required
+def rollback_kb_release(current_user, release_id):
+    try:
+        release = rollback_release(release_id, current_user.id)
+    except ReleaseError as exc:
+        return _error(str(exc), exc.status_code)
+    return jsonify(status='success', data=release)

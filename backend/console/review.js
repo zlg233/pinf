@@ -33,8 +33,9 @@ function logout() {
   $('login-panel').hidden = false;
   $('doc-filter').hidden = true;
   $('status').value = 'pending_review';
-  for (const id of ['content','record','locator','screen','docs-list','chunks-list','docs-pager','chunks-pager']) $(id).replaceChildren();
+  for (const id of ['content','record','locator','screen','docs-list','chunks-list','docs-pager','chunks-pager','releases-list','release-summary']) $(id).replaceChildren();
   $('upload-form').reset();
+  $('publish-form').reset();
   $('login-form').reset();
   $('login-form').elements.phone.focus();
 }
@@ -89,11 +90,13 @@ function button(title, action, disabled = false) {
   el.onclick = () => run(action);
   return el;
 }
-function view(docs) {
-  $('documents').hidden = !docs;
-  $('queue').hidden = docs;
-  $('docs-tab').setAttribute('aria-pressed', String(docs));
-  $('queue-tab').setAttribute('aria-pressed', String(!docs));
+function view(tab) {
+  $('queue').hidden = tab !== 'chunks';
+  $('documents').hidden = tab !== 'docs';
+  $('releases').hidden = tab !== 'releases';
+  $('queue-tab').setAttribute('aria-pressed', String(tab === 'chunks'));
+  $('docs-tab').setAttribute('aria-pressed', String(tab === 'docs'));
+  $('releases-tab').setAttribute('aria-pressed', String(tab === 'releases'));
 }
 function date(value) { return value ? new Date(value).toLocaleString('zh-CN', {hour12:false}) : '—'; }
 function audit(item) {
@@ -146,7 +149,7 @@ function row(kind,item) {
 }
 async function list(kind, page, keepDetail = false) {
   const docs = kind === 'docs';
-  view(docs);
+  view(kind);
   if (!keepDetail) clearDetail();
   const container = $(kind + '-list');
   const pager = $(kind + '-pager');
@@ -189,6 +192,52 @@ $('login-form').onsubmit = event => {
 $('logout').onclick = () => { logout(); message('已退出登录。'); };
 $('docs-tab').onclick = () => run(() => list('docs',state.docs));
 $('queue-tab').onclick = () => run(() => list('chunks',state.chunks));
+$('releases-tab').onclick = () => run(() => loadReleases());
+async function loadReleases() {
+  view('releases');
+  clearDetail();
+  const container = $('releases-list');
+  container.textContent = '加载中…';
+  const { data } = await request(base + '/releases');
+  $('release-summary').textContent = '当前已批准片段共 ' + data.approved_count + ' 条'
+    + (data.active_release_id ? ' · 当前生效版本 #' + data.active_release_id : ' · 尚未发布任何版本')
+    + (data.has_unpublished_changes ? ' · 有未发布的审核变更' : ' · 线上已是最新版本');
+  $('publish-btn').disabled = data.approved_count === 0;
+  if (!data.releases.length) {
+    container.textContent = '尚无发布记录。请先在“片段审核”中批准内容，再点击上方按钮发布。';
+    message('');
+    return;
+  }
+  container.replaceChildren(...data.releases.map(rel => {
+    const el = document.createElement('div'); el.className = 'row';
+    const summary = document.createElement('div');
+    const title = document.createElement('strong');
+    const meta = document.createElement('small');
+    title.textContent = '版本 #' + rel.id + (rel.is_active ? '（当前生效）' : '') + (rel.note ? ' · ' + rel.note : '');
+    meta.textContent = [rel.chunk_count + ' 条片段', '发布人 #' + rel.released_by, date(rel.released_at), '指纹 ' + rel.release_key.slice(0, 8)].join(' · ');
+    summary.append(title, meta);
+    el.append(summary);
+    if (!rel.is_active) {
+      el.append(button('回滚到此版本', async () => {
+        await request(base + '/releases/' + rel.id + '/rollback', { method: 'POST' });
+        await loadReleases();
+        message('已回滚到版本 #' + rel.id + '，线上检索已同步更新。');
+      }));
+    }
+    return el;
+  }));
+  message('');
+}
+$('publish-form').onsubmit = event => {
+  event.preventDefault();
+  run(async () => {
+    const note = event.target.elements.note.value.trim();
+    const res = await request(base + '/releases', jsonPost({ note }));
+    event.target.reset();
+    await loadReleases();
+    message(res.httpStatus === 201 ? '版本 #' + res.data.id + ' 发布成功，线上知识库已更新。' : '当前已批准片段与版本 #' + res.data.id + ' 一致，无需重复发布。');
+  });
+};
 $('status').onchange = () => run(() => list('chunks',1));
 $('all-docs').onclick = () => run(() => selectDocument(null));
 $('upload-form').onsubmit = event => {
