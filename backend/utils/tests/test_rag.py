@@ -215,7 +215,7 @@ def test_要求块规定引用格式():
     from utils.rag import CONTEXT_FOOTER
 
     assert "《" in CONTEXT_FOOTER
-    assert "参考资料" in CONTEXT_FOOTER
+    assert "参考资料" not in CONTEXT_FOOTER
 
 
 def test_快照行映射跳过坏数据():

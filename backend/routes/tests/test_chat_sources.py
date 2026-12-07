@@ -144,3 +144,44 @@ def test_检索异常不影响问答且来源为空(app, client, monkeypatch):
 
     assert resp.status_code == 200
     assert resp.get_json()["data"]["sources"] == []
+
+
+def test_引用来源持久化并在历史记录中返回(app, client, monkeypatch):
+    _register(app)
+    _stub_n8n(monkeypatch)
+    monkeypatch.setattr(
+        utils.rag,
+        "get_rag_service",
+        lambda *a, **k: FakeRag(
+            [
+                {
+                    "id": "chunk-1",
+                    "content": "早产儿出院后应定期随访。",
+                    "meta": {"title": "早产儿随访规范", "locator": "pdf:8", "pdf_page": 8},
+                    "score": 0.88,
+                }
+            ]
+        ),
+    )
+    user_id = _make_user(app)
+    headers = _headers(app, user_id)
+
+    send_resp = client.post("/api/chat/send", json={"content": "怎么随访"}, headers=headers)
+    assert send_resp.status_code == 200
+    expected = [
+        {
+            "id": "chunk-1",
+            "title": "早产儿随访规范",
+            "locator": "pdf:8",
+            "page": 8,
+            "score": 0.88,
+        }
+    ]
+    assert send_resp.get_json()["data"]["aiMessage"]["sources"] == expected
+
+    history_resp = client.get("/api/chat/history", headers=headers)
+    assert history_resp.status_code == 200
+    messages = history_resp.get_json()["data"]
+    ai_messages = [m for m in messages if m["role"] == "ai"]
+    assert len(ai_messages) == 1
+    assert ai_messages[0]["sources"] == expected
