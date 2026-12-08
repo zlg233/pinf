@@ -343,3 +343,20 @@ class TestMixedWechatWordProse:
         # 幂等
         assert normalize_article_html(html) == html
 
+    def test_外层残留21_5pt壳包裹内层16px正文时内层保留15px常规正文(self):
+        # 真实文章 16 结构：外层 Word 21.5pt 壳 + 内层公众号改回 16px
+        raw = (
+            '<p><span style="font-size:21.5pt"><span><span style="font-size:16px">'
+            '很多家长误以为“添加辅食=母乳没营养”，事实恰恰相反。'
+            '</span></span></span></p>'
+            '<p><span style="font-size:28pt">一、破除误区</span></p>'
+        )
+        html = normalize_article_html(raw)
+        s_idx = html.index("很多家长误以为")
+        inner_open = html[max(0, s_idx - 100):s_idx]
+        assert "font-size:15px" in inner_open
+        assert "font-weight:400" in inner_open
+        # 幂等
+        assert normalize_article_html(html) == html
+
+

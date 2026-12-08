@@ -44,6 +44,7 @@ PALETTE = {
     "title": "font-size:22px;font-weight:600;color:#2F2F2F;line-height:1.5;margin:24px 0 12px",
     "subtitle": "font-size:18px;font-weight:600;color:#2F2F2F;line-height:1.6;margin:20px 0 10px",
     "body": "font-size:15px;color:#4A4A4A;line-height:1.8;margin:0 0 12px",
+    "body_inline": "font-size:15px;font-weight:400;color:#4A4A4A",
     "caption": "font-size:12px;color:#999999;line-height:1.6;text-align:center;margin:8px 0 16px",
     "quote": (
         "font-size:15px;color:#5A5A5A;line-height:1.8;background:#FFF9F5;"
@@ -212,7 +213,7 @@ def _render_tag(name, attrs, self_closing):
     return f"<{name}{rendered}{closing}>"
 
 
-def _clean_tag(name, attrs, self_closing, base_size=None):
+def _clean_tag(name, attrs, self_closing, base_size=None, preserve_outer_emphasis=False):
     props = {}
     kept = []
     image_src = None
@@ -275,13 +276,16 @@ def _clean_tag(name, attrs, self_closing, base_size=None):
         kept.append(("style", PALETTE[HEADING_LEVELS[name]]))
         return _render_tag(name, kept, self_closing)
 
-    # 行内 span/font 只在它本身是大字号时才带样式，避免盖住外层标题档位
+    # 行内 span/font：大字号走标题档；若显式声明正文字号且不在标题/加粗/表格内，
+    # 显式输出正文样式以覆盖外层残留的大字号壳（例如 Word 21.5pt 包裹公众号 16px）
     if name in INLINE_TAGS:
         level = _level_of(props, base_size)
         if level == "title":
             kept.append(("style", PALETTE["title"]))
         elif level == "subtitle":
             kept.append(("style", PALETTE["subtitle"]))
+        elif level == "body" and _font_px(props) is not None and not preserve_outer_emphasis:
+            kept.append(("style", PALETTE["body_inline"]))
         return _render_tag(name, kept, self_closing)
 
     if name in BLOCK_TAGS:
@@ -384,6 +388,8 @@ def normalize_article_html(content):
     text = DANGEROUS_VOID_RE.sub("", text)
 
     base_size = _base_font_size(content)
+    open_tags = []
+    emphasis_ancestors = {"h1", "h2", "h3", "strong", "b", "td", "th"}
 
     def replace(match):
         closing, name, raw_attrs, self_closing = match.groups()
@@ -391,8 +397,22 @@ def normalize_article_html(content):
         if name in WORD_WRAPPER_TAGS or name.startswith(OFFICE_PREFIXES):
             return ""
         if closing:
+            for idx in range(len(open_tags) - 1, -1, -1):
+                if open_tags[idx] == name:
+                    open_tags.pop(idx)
+                    break
             return f"</{name}>"
-        return _clean_tag(name, _parse_attrs(raw_attrs), bool(self_closing), base_size)
+        preserve_outer = any(tag in emphasis_ancestors for tag in open_tags)
+        rendered = _clean_tag(
+            name,
+            _parse_attrs(raw_attrs),
+            bool(self_closing),
+            base_size,
+            preserve_outer_emphasis=preserve_outer,
+        )
+        if not self_closing and name not in VOID_TAGS:
+            open_tags.append(name)
+        return rendered
 
     text = TAG_RE.sub(replace, text)
     text = _demote_long_headings(text)
