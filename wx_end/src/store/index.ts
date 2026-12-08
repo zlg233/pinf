@@ -10,6 +10,7 @@ const clearUserScopedState = async () => {
   useGrowthStore.getState().clear();
   useAppointmentStore.getState().clear();
   await Taro.removeStorage({ key: STORAGE_KEYS.CONTENT_CACHE }).catch(() => {});
+  await Taro.removeStorage({ key: 'content_cache' }).catch(() => {});
 };
 
 export interface User {

@@ -159,23 +159,49 @@ def _block_kind(props, tag):
 
 
 def _base_font_size(content):
-    """本文档的正文主字号（出现次数最多的字号）。
+    """本文档的正文主字号（按可见字符数加权，避免大量空壳/装饰标签带偏主字号）。
 
-    只有一个字号时返回 None，退回绝对阈值，避免整篇被归成同一档。
+    只有一个有效字号时返回 None，退回绝对阈值，避免整篇被归成同一档。
     """
-    sizes = []
-    for match in STYLE_ATTR_RE.finditer(content):
-        size = _font_px(_parse_style(match.group(1)))
-        if size:
-            sizes.append(round(size, 1))
-    if not sizes:
+    char_counts = {}
+    stack = []  # (tag_name, effective_size)
+    cursor = 0
+
+    for match in TAG_RE.finditer(content):
+        if match.start() > cursor and stack:
+            current_size = stack[-1][1]
+            if current_size is not None:
+                visible = re.sub(r"\s+", "", html.unescape(content[cursor:match.start()]))
+                if visible:
+                    char_counts[current_size] = char_counts.get(current_size, 0) + len(visible)
+        cursor = match.end()
+
+        closing, raw_name, raw_attrs, self_closing = match.groups()
+        name = raw_name.lower()
+        if closing:
+            for idx in range(len(stack) - 1, -1, -1):
+                if stack[idx][0] == name:
+                    stack.pop(idx)
+                    break
+            continue
+
+        if self_closing or name in VOID_TAGS:
+            continue
+
+        inherited = stack[-1][1] if stack else None
+        style_size = None
+        for key, value in _parse_attrs(raw_attrs):
+            if key == "style":
+                parsed_size = _font_px(_parse_style(value))
+                # 忽略 0px / 1pt 等 Word/编辑器空白占位字号
+                if parsed_size and parsed_size >= 10:
+                    style_size = round(parsed_size, 1)
+                break
+        stack.append((name, style_size if style_size is not None else inherited))
+
+    if len(char_counts) < 2:
         return None
-    counted = {}
-    for size in sizes:
-        counted[size] = counted.get(size, 0) + 1
-    if len(counted) < 2:
-        return None
-    return max(counted, key=counted.get)
+    return max(char_counts, key=char_counts.get)
 
 
 def _render_tag(name, attrs, self_closing):

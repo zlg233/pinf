@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/Input';
 import { useFeaturesStore } from '@/store/features';
 
 import * as contentApi from '@/services/api/content';
+import { STORAGE_KEYS } from '@/services/api/client';
 import type { ContentArticle, ContentPagination, ContentVideo } from '@/types/content';
 import { isVideoEntryEnabled, shouldLeaveClassroom } from '@/domain/features/switches';
 import { CONTENT_CATEGORIES } from '@/constants/content-categories';
@@ -30,8 +31,9 @@ import './index.scss';
 // ── Constants ──
 
 const ARTICLE_PAGE_SIZE = 8;
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
-const CACHE_STORAGE_KEY = 'content_cache';
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes（仅用于首屏瞬开，后台始终静默刷新）
+const CACHE_STORAGE_KEY = STORAGE_KEYS.CONTENT_CACHE;
+const LEGACY_CACHE_STORAGE_KEY = 'content_cache';
 const ARTICLE_CATEGORIES = CONTENT_CATEGORIES;
 
 // ── Types ──
@@ -124,6 +126,7 @@ export default function ClassroomPage() {
 
   const loadCache = useCallback(async () => {
     try {
+      Taro.removeStorage({ key: LEGACY_CACHE_STORAGE_KEY }).catch(() => {});
       const raw = Taro.getStorageSync(CACHE_STORAGE_KEY);
       if (!raw) return false;
       const cache: ContentCache = JSON.parse(raw);
@@ -150,12 +153,12 @@ export default function ClassroomPage() {
   const fetchContent = useCallback(
     async (options?: { force?: boolean; showLoading?: boolean }) => {
       const { force = false, showLoading = true } = options || {};
+      let hasCache = false;
       if (!force) {
-        const cached = await loadCache();
-        if (cached) return;
+        hasCache = await loadCache();
       }
 
-      if (showLoading) {
+      if (showLoading && !hasCache) {
         setLoading(true);
       }
       setError(null);
@@ -178,9 +181,11 @@ export default function ClassroomPage() {
           articlePagination: articleRes.pagination,
         });
       } catch (fetchError) {
-        const message =
-          fetchError instanceof Error ? fetchError.message : '获取内容失败';
-        setError(message);
+        if (!hasCache) {
+          const message =
+            fetchError instanceof Error ? fetchError.message : '获取内容失败';
+          setError(message);
+        }
       } finally {
         setLoading(false);
       }
