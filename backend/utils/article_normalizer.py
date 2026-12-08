@@ -129,7 +129,7 @@ def _level_of(props, base_size=None):
     if base_size:
         if size >= base_size * 1.25:
             return "title"
-        if size >= base_size * 1.12:
+        if size >= base_size * 1.18 and size >= 17:
             return "subtitle"
         if size <= base_size * 0.85 and "center" in (props.get("text-align") or ""):
             return "caption"
@@ -279,6 +279,76 @@ def _clean_tag(name, attrs, self_closing, base_size=None):
     return _render_tag(name, kept, self_closing)
 
 
+def _demote_long_headings(content, max_heading_chars=45):
+    """把超长正文段（> max_heading_chars 字）误标成的 title/subtitle 样式回退为正文。
+
+    典型场景：Word 导出的 21.5pt 正文段与公众号编辑器的 16px 壳混排时，
+    按相对字号会把整段正文误升档成 22px 加粗标题；真正的小标题通常短于 45 字。
+    显式 <h1>/<h2>/<h3> 不受影响；回退后保持幂等。
+    """
+    title_style = PALETTE["title"]
+    subtitle_style = PALETTE["subtitle"]
+    body_style = PALETTE["body"]
+
+    stack = []
+    replacements = []
+    cursor = 0
+
+    for match in TAG_RE.finditer(content):
+        if stack and match.start() > cursor:
+            visible = re.sub(r"\s+", "", html.unescape(content[cursor:match.start()]))
+            stack[-1]["text_len"] += len(visible)
+        cursor = match.end()
+
+        closing, raw_name, raw_attrs, self_closing = match.groups()
+        name = raw_name.lower()
+
+        if closing:
+            for idx in range(len(stack) - 1, -1, -1):
+                if stack[idx]["name"] == name:
+                    frame = stack.pop(idx)
+                    # 把子元素可见字数累加回父元素
+                    if stack:
+                        stack[-1]["text_len"] += frame["text_len"]
+                    if frame["kind"] and frame["text_len"] > max_heading_chars:
+                        old_tag = content[frame["start"]:frame["end"]]
+                        target_style = title_style if frame["kind"] == "title" else subtitle_style
+                        if name in INLINE_TAGS:
+                            new_tag = old_tag.replace(f' style="{target_style}"', "")
+                        else:
+                            new_tag = old_tag.replace(target_style, body_style, 1)
+                        if new_tag != old_tag:
+                            replacements.append((frame["start"], frame["end"], new_tag))
+                    break
+            continue
+
+        if self_closing or name in VOID_TAGS:
+            continue
+
+        kind = None
+        if name in INLINE_TAGS or name in BLOCK_TAGS:
+            if f'style="{title_style}' in raw_attrs:
+                kind = "title"
+            elif f'style="{subtitle_style}' in raw_attrs:
+                kind = "subtitle"
+
+        stack.append({
+            "name": name,
+            "start": match.start(),
+            "end": match.end(),
+            "kind": kind,
+            "text_len": 0,
+        })
+
+    if not replacements:
+        return content
+
+    out = content
+    for start, end, new_tag in sorted(replacements, key=lambda item: item[0], reverse=True):
+        out = out[:start] + new_tag + out[end:]
+    return out
+
+
 def normalize_article_html(content):
     """返回归一化后的 HTML；None/空串返回空串。"""
     if not content or not content.strip():
@@ -299,6 +369,7 @@ def normalize_article_html(content):
         return _clean_tag(name, _parse_attrs(raw_attrs), bool(self_closing), base_size)
 
     text = TAG_RE.sub(replace, text)
+    text = _demote_long_headings(text)
     # 表格单元格里的段落不要再带外边距，否则行高被撑爆
     text = CELL_RE.sub(lambda m: m.group(0).replace("margin:0 0 12px", "margin:0"), text)
     # 清掉只剩空格的空段落（Word 导出常见）

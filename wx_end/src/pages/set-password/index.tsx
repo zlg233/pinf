@@ -60,7 +60,12 @@ export default function SetPasswordPage() {
 
   // ---- Exit (when not forced) ----
   const handleExit = async () => {
-    await Taro.switchTab({ url: '/pages/index/index' });
+    const pages = Taro.getCurrentPages();
+    if (pages.length > 1) {
+      await Taro.navigateBack();
+    } else {
+      await Taro.switchTab({ url: '/pages/index/index' });
+    }
   };
 
   // ---- Event Handlers ----
@@ -81,9 +86,13 @@ export default function SetPasswordPage() {
         <View className="set-password__scroll-content">
           {/* ---- Logo Area ---- */}
           <View className="set-password__logo-area">
-            <Text className="set-password__app-name">设置密码</Text>
+            <Text className="set-password__app-name">
+              {isForced ? '设置密码' : '修改密码'}
+            </Text>
             <Text className="set-password__slogan">
-              请设置您的登录密码，用于后续快捷登录
+              {isForced
+                ? '请设置您的登录密码，用于后续快捷登录'
+                : '请输入新的登录密码，保存后下次生效'}
             </Text>
           </View>
 
@@ -91,7 +100,9 @@ export default function SetPasswordPage() {
           <View className="set-password__card">
             <OrganicCard>
               <View className="set-password__card-content">
-                <Text className="set-password__card-title">创建密码</Text>
+                <Text className="set-password__card-title">
+                  {isForced ? '创建密码' : '设置新密码'}
+                </Text>
 
                 {/* ---- Password Input ---- */}
                 <View className="set-password__field">
@@ -127,7 +138,7 @@ export default function SetPasswordPage() {
                 {/* ---- Submit Button ---- */}
                 <View className="set-password__submit-btn">
                   <OrganicButton
-                    title="确认设置"
+                    title={isForced ? '确认设置' : '保存新密码'}
                     variant="primary"
                     size="large"
                     loading={isLoading}
@@ -140,7 +151,7 @@ export default function SetPasswordPage() {
                 {!isForced && (
                   <View className="set-password__exit-btn">
                     <OrganicButton
-                      title="暂不设置"
+                      title="取消返回"
                       variant="soft"
                       size="medium"
                       disabled={isLoading}

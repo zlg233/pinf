@@ -8,6 +8,7 @@
 
 .organic-btn {
   @include flex-row-center;
+  box-sizing: border-box;
   border-radius: $radius-pill;
   border-width: 1px;
   border-style: solid;
@@ -18,18 +19,18 @@
 
   // ---- Sizes ----
   &--small {
-    padding: $spacing-sm $spacing-lg;
+    padding: 0 $spacing-lg;
     min-height: 36px;
   }
 
   &--medium {
-    padding: $spacing-md $spacing-xl;
-    min-height: 48px;
+    padding: 0 $spacing-xl;
+    min-height: 44px;
   }
 
   &--large {
-    padding: $spacing-lg $spacing-2xl;
-    min-height: 56px;
+    padding: 0 $spacing-2xl;
+    min-height: 48px;
   }
 
   // ---- Press state ----

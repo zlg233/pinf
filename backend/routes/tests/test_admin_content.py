@@ -281,3 +281,26 @@ class TestAdminWechatSync:
         assert resp.status_code == 400
         body = json.loads(resp.data)
         assert "WECHAT_APP_ID" in body["message"]
+
+
+class TestContentListFreshness:
+    def test_数据库更新文章后列表接口立即返回最新标题不命中过期缓存(self, app, client):
+        _register(app)
+        uid = _make_user(app, "13000000024", "user")
+        article_id = _make_article(app, title="旧乱码标题")
+        headers = _headers(app, uid)
+
+        first = client.get("/api/content/articles", headers=headers)
+        assert first.status_code == 200
+        assert json.loads(first.data)["data"][0]["title"] == "旧乱码标题"
+
+        # 模拟外部同步 / 其它 worker 直接更新数据库
+        with app.app_context():
+            article = Article.query.get(article_id)
+            article.title = "修复后的中文标题"
+            db.session.commit()
+
+        second = client.get("/api/content/articles", headers=headers)
+        assert second.status_code == 200
+        assert json.loads(second.data)["data"][0]["title"] == "修复后的中文标题"
+

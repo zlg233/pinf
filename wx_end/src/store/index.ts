@@ -1,6 +1,16 @@
 import { create } from 'zustand';
 import Taro from '@tarojs/taro';
 import { STORAGE_KEYS } from '@/services/api/client';
+import { useBabyStore } from './babyStore';
+import { useGrowthStore } from './growthStore';
+import { useAppointmentStore } from './appointmentStore';
+
+const clearUserScopedState = async () => {
+  await useBabyStore.getState().clear();
+  useGrowthStore.getState().clear();
+  useAppointmentStore.getState().clear();
+  await Taro.removeStorage({ key: STORAGE_KEYS.CONTENT_CACHE }).catch(() => {});
+};
 
 export interface User {
   id: string;
@@ -44,6 +54,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   login: async (user, token, needSetPassword) => {
+    await clearUserScopedState();
     await Taro.setStorage({ key: STORAGE_KEYS.AUTH_TOKEN, data: token });
     await Taro.setStorage({ key: STORAGE_KEYS.USER_PROFILE, data: JSON.stringify(user) });
     await Taro.setStorage({ key: STORAGE_KEYS.NEED_SET_PASSWORD, data: String(needSetPassword) });
@@ -51,9 +62,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
-    await Taro.removeStorage({ key: STORAGE_KEYS.AUTH_TOKEN });
-    await Taro.removeStorage({ key: STORAGE_KEYS.USER_PROFILE });
-    await Taro.removeStorage({ key: STORAGE_KEYS.NEED_SET_PASSWORD });
+    await clearUserScopedState();
+    await Taro.removeStorage({ key: STORAGE_KEYS.AUTH_TOKEN }).catch(() => {});
+    await Taro.removeStorage({ key: STORAGE_KEYS.USER_PROFILE }).catch(() => {});
+    await Taro.removeStorage({ key: STORAGE_KEYS.NEED_SET_PASSWORD }).catch(() => {});
     set({ user: null, token: null, isAuthenticated: false, needSetPassword: false });
   },
 

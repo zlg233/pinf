@@ -18,6 +18,7 @@ interface BabyState {
   updateBaby: (id: number, data: UpdateBabyInput) => Promise<Baby>;
   deleteBaby: (id: number) => Promise<void>;
   initialize: () => Promise<void>;
+  clear: () => Promise<void>;
   clearError: () => void;
 
   _syncToStorage: () => Promise<void>;
@@ -39,8 +40,16 @@ export const useBabyStore = create<BabyState>((set: any, get: any) => ({
       await get()._syncToStorage();
 
       const { currentBaby } = get();
-      if (!currentBaby && babies.length > 0) {
+      const matched = currentBaby
+        ? babies.find((b: Baby) => b.id === currentBaby.id)
+        : undefined;
+      if (matched) {
+        set({ currentBaby: matched });
+      } else if (babies.length > 0) {
         get().selectBaby(babies[0].id);
+      } else {
+        set({ currentBaby: null });
+        Taro.removeStorage({ key: STORAGE_KEY_CURRENT_BABY_ID }).catch(() => {});
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : '获取宝宝列表失败';
@@ -130,6 +139,14 @@ export const useBabyStore = create<BabyState>((set: any, get: any) => ({
     await get()._loadFromStorage();
 
     await get().fetchBabies();
+  },
+
+  clear: async () => {
+    set({ babies: [], currentBaby: null, isLoading: false, error: null });
+    await Promise.all([
+      Taro.removeStorage({ key: STORAGE_KEY_BABIES_LIST }).catch(() => {}),
+      Taro.removeStorage({ key: STORAGE_KEY_CURRENT_BABY_ID }).catch(() => {}),
+    ]);
   },
 
   clearError: () => set({ error: null }),

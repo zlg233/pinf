@@ -107,44 +107,55 @@ export default function VideoDetailPage() {
             </OrganicCard>
           ) : video ? (
             /* ── 视频内容 ── */
-            <View className="page-video-detail__content">
-              <Text className="page-video-detail__title">{video.title}</Text>
-              {video.description ? (
-                <Text className="page-video-detail__description">
-                  {video.description}
-                </Text>
-              ) : null}
-
-              {videoUrl ? (
-                <View className="page-video-detail__video-wrapper">
-                  <Video
-                    src={videoUrl}
-                    poster={sanitizeUrl(video.coverUrl) || undefined}
-                    className="page-video-detail__video"
-                    controls
-                    autoplay={false}
-                    showFullscreenBtn
-                    showPlayBtn
-                    showCenterPlayBtn
-                    onError={handleVideoError}
-                  />
-                </View>
-              ) : (
-                <OrganicCard variant="soft" shadow={false} style={{ marginTop: '12px' }}>
-                  <View className="page-video-detail__error-content">
-                    <Text className="page-video-detail__error-text">
-                      暂时无法播放视频，请重试
+            <OrganicCard variant="default" shadow>
+              <View className="page-video-detail__content">
+                <Text className="page-video-detail__title">{video.title}</Text>
+                {video.category ? (
+                  <View className="page-video-detail__category">
+                    <Text className="page-video-detail__category-text">
+                      {video.category}
                     </Text>
-                    <View
-                      className="page-video-detail__retry-btn"
-                      onClick={fetchDetail}
-                    >
-                      <Text className="page-video-detail__retry-text">重试</Text>
-                    </View>
                   </View>
-                </OrganicCard>
-              )}
-            </View>
+                ) : null}
+
+                {videoUrl ? (
+                  <View className="page-video-detail__video-wrapper">
+                    <Video
+                      src={videoUrl}
+                      poster={sanitizeUrl(video.coverUrl) || undefined}
+                      className="page-video-detail__video"
+                      controls
+                      autoplay={false}
+                      showFullscreenBtn
+                      showPlayBtn
+                      showCenterPlayBtn
+                      objectFit="contain"
+                      onError={handleVideoError}
+                    />
+                  </View>
+                ) : (
+                  <OrganicCard variant="soft" shadow={false} style={{ marginTop: '12px' }}>
+                    <View className="page-video-detail__error-content">
+                      <Text className="page-video-detail__error-text">
+                        暂时无法播放视频，请重试
+                      </Text>
+                      <View
+                        className="page-video-detail__retry-btn"
+                        onClick={fetchDetail}
+                      >
+                        <Text className="page-video-detail__retry-text">重试</Text>
+                      </View>
+                    </View>
+                  </OrganicCard>
+                )}
+
+                {video.description ? (
+                  <Text className="page-video-detail__description">
+                    {video.description}
+                  </Text>
+                ) : null}
+              </View>
+            </OrganicCard>
           ) : (
             /* ── 视频不存在 ── */
             <OrganicCard variant="soft" shadow={false} style={{ margin: '16px' }}>
