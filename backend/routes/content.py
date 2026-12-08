@@ -18,11 +18,15 @@ from utils.wechat_video_play_url import resolve_video_play_url
 content_bp = Blueprint("content", __name__)
 logger = logging.getLogger(__name__)
 
-_CACHE_TTL_SECONDS = 60 * 60
+# 文章/视频数据量小（数十条），直接读数据库耗时 <5ms；
+# 关闭单进程内存缓存，避免后台同步 / 其它 worker 更新后返回长达 1 小时的陈旧数据。
+_CACHE_TTL_SECONDS = 0
 _CACHE = {}
 
 
 def _cache_get(key):
+    if _CACHE_TTL_SECONDS <= 0:
+        return None
     entry = _CACHE.get(key)
     if not entry:
         return None
@@ -34,6 +38,8 @@ def _cache_get(key):
 
 
 def _cache_set(key, payload):
+    if _CACHE_TTL_SECONDS <= 0:
+        return
     _CACHE[key] = (time.time(), payload)
 
 

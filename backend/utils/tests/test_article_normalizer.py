@@ -287,3 +287,38 @@ class TestFontFace:
         )
         assert "Arial" not in html
         assert "Times New Roman" not in html
+
+
+class TestMixedWechatWordProse:
+    def test_14px与16px混排时不把16px正文误判为小标题(self):
+        raw = (
+            "".join('<section style="font-size:14px">小提示</section>' for _ in range(5))
+            + '<section style="font-size:16px">正文内容段落</section>'
+            + '<section style="font-size:16px">另一段正常正文</section>'
+        )
+        html = normalize_article_html(raw)
+        assert "font-size:18px" not in html
+        assert "正文内容段落" in html
+
+    def test_21_5pt长段落与16px混排时不被误判为大标题(self):
+        long_prose = (
+            "辅食，简单说就是宝宝在母乳或配方奶之外额外吃的其他食物，"
+            "当宝宝慢慢长大只靠奶已经不能完全满足能量和铁元素需求时就需要逐步引入辅食。"
+        )
+        raw = (
+            '<section style="font-size:16px">导语一</section>'
+            '<section style="font-size:16px">导语二</section>'
+            '<section style="font-size:16px">导语三</section>'
+            f'<p><span style="font-size:21.5pt"><span><span>{long_prose}</span></span></span></p>'
+            '<p><span style="font-size:28pt">一、什么是辅食</span></p>'
+        )
+        html = normalize_article_html(raw)
+        # 短标题保留大标题档位
+        assert "一、什么是辅食" in html
+        heading_idx = html.index("一、什么是辅食")
+        assert "font-size:22px" in html[max(0, heading_idx - 120):heading_idx]
+        # 长正文段落不得被标成 22px 标题
+        prose_idx = html.index("辅食，简单说")
+        assert "font-size:22px" not in html[max(0, prose_idx - 160):prose_idx]
+        # 幂等
+        assert normalize_article_html(html) == html
