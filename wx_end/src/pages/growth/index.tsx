@@ -8,8 +8,8 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView } from '@tarojs/components';
-import Taro from '@tarojs/taro';
+import { View, Text } from '@tarojs/components';
+import Taro, { usePullDownRefresh } from '@tarojs/taro';
 
 import { GrowthChartView } from '@/components/growth/GrowthChartView';
 import { GrowthRecordList } from '@/components/growth/GrowthRecordList';
@@ -54,7 +54,6 @@ export default function GrowthPage() {
   const [viewMode, setViewMode] = useState<ViewMode>('chart');
   const [metric, setMetric] = useState<GrowthMetric>('weight');
   const [ageType, setAgeType] = useState<'actual' | 'corrected'>('actual');
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // ── 初始化：确保有 baby 数据 ──
   useEffect(() => {
@@ -106,25 +105,25 @@ export default function GrowthPage() {
 
   const handleRefresh = async () => {
     if (!currentBaby?.id) return;
-    setIsRefreshing(true);
     try {
       await fetchGrowth(currentBaby.id);
     } finally {
-      setIsRefreshing(false);
+      Taro.stopPullDownRefresh();
     }
   };
 
-  // ── 渲染 ──
+  usePullDownRefresh(() => {
+    if (!currentBaby?.id) {
+      Taro.stopPullDownRefresh();
+      return;
+    }
+    handleRefresh();
+  });
+
+  // ── 渲染（采用页面级原生滚动，确保 Canvas 2D 图表随页面同层滚动绝不脱框） ──
   return (
     <OrganicBackground variant="morning">
-      <ScrollView
-        className="page-growth__scroll"
-        scrollY
-        refresherEnabled
-        refresherTriggered={isRefreshing}
-        onRefresherRefresh={handleRefresh}
-      >
-        <View className="page-growth__scroll-inner">
+      <View className="page-growth__scroll-inner">
         {!currentBaby ? (
           <View className="page-growth__center">
             <View className="page-growth__center-icon-wrap">
@@ -223,8 +222,7 @@ export default function GrowthPage() {
             <View className="page-growth__bottom-spacer" />
           </>
         )}
-        </View>
-      </ScrollView>
+      </View>
 
       {/* ════ 添加记录弹窗 ════ */}
       <GrowthRecordModal
