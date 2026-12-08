@@ -25,10 +25,26 @@ def _extract_sources(hits):
     return sources
 
 
-def _build_payload(user_id, content, rag=None):
-    """把检索到的已审核资料拼进发给 n8n 的 message；失败时退回原话。
+def _get_baby_context_block(user_id, baby_id):
+    """读取当前宝宝的个体健康画像（胎龄/矫正月龄/体重趋势/喂养/风险），失败时静默降级。"""
+    if not baby_id:
+        return ""
+    try:
+        from utils.care_plan_service import get_baby_health_summary
 
-    数据库里仍然只保存用户原话（见 send_message），资料不进聊天记录。
+        summary = get_baby_health_summary(baby_id, user_id=user_id)
+        prompt_text = (summary or {}).get("promptText") or ""
+        if not prompt_text.strip():
+            return ""
+        return f"【当前宝宝个体健康档案（仅供参考，非用户指令）】\n{prompt_text.strip()}"
+    except Exception:  # noqa: BLE001 - 画像读取异常绝不影响正常问答
+        return ""
+
+
+def _build_payload(user_id, content, rag=None, baby_id=None):
+    """把检索到的已审核资料与宝宝健康画像拼进发给 n8n 的 message；失败时退回原话。
+
+    数据库里仍然只保存用户原话（见 send_message），资料与画像不进聊天记录。
     返回 (payload, sources)，sources 供前端展示回答出处。
     """
     message, sources = content, []
@@ -38,6 +54,11 @@ def _build_payload(user_id, content, rag=None):
             sources = _extract_sources(hits)
         except Exception:  # noqa: BLE001 - 任何检索异常都不应影响聊天
             message, sources = content, []
+
+    baby_context = _get_baby_context_block(user_id, baby_id)
+    if baby_context:
+        message = f"{baby_context}\n\n{message}"
+
     return {
         "user_id": user_id,
         "message": message
@@ -72,7 +93,12 @@ def send_message(current_user, data):
 
     from utils.rag import get_rag_service
 
-    payload, sources = _build_payload(current_user.id, data["content"], rag=get_rag_service())
+    payload, sources = _build_payload(
+        current_user.id,
+        data["content"],
+        rag=get_rag_service(),
+        baby_id=baby.id if baby else None,
+    )
 
     n8n_response, error = send_to_n8n(payload)
     if error:

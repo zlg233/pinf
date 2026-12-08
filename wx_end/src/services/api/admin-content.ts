@@ -54,3 +54,40 @@ export const updateVideoCategory = async (id: number, category: string) => {
   );
   return res.data.data;
 };
+
+export interface WechatSyncItemResult {
+  ok: boolean;
+  created?: number;
+  updated?: number;
+  skipped?: number;
+  remoteTotal?: number;
+  error?: string;
+}
+
+export interface AdminWechatSyncResult {
+  scope: 'all' | 'article' | 'video';
+  articles?: WechatSyncItemResult;
+  videos?: WechatSyncItemResult;
+}
+
+export interface AdminWechatSyncResponse {
+  status: string;
+  message: string;
+  data: AdminWechatSyncResult;
+}
+
+export const syncAdminWechatContent = async (options?: {
+  scope?: 'all' | 'article' | 'video';
+  force_full?: boolean;
+}) => {
+  const payload = {
+    scope: options?.scope ?? 'all',
+    force_full: options?.force_full ?? false,
+  };
+  const res = await api.post<AdminWechatSyncResponse>(
+    '/admin/content/sync',
+    payload,
+    { timeout: 60000, retries: 0 },
+  );
+  return res.data;
+};

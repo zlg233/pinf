@@ -37,6 +37,11 @@ def _cache_set(key, payload):
     _CACHE[key] = (time.time(), payload)
 
 
+def clear_content_cache():
+    """清空文章/视频列表内存缓存（同步或修改分类后立即可见）。"""
+    _CACHE.clear()
+
+
 def _normalize_page(value, default=1, minimum=1):
     try:
         parsed = int(value)
@@ -208,6 +213,7 @@ def sync_wechat_articles_to_db(current_user):
             retry=retry,
             force_full=_parse_bool(force_full),
         )
+        clear_content_cache()
     except (TypeError, ValueError):
         return jsonify({"status": "error", "message": "max_pages/count/retry/force_full 参数格式错误"}), 400
     except WechatOfficialError as exc:

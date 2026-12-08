@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView } from '@tarojs/components';
+import Taro from '@tarojs/taro';
 
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { OrganicCard } from '@/components/ui/OrganicCard';
 import { OrganicButton } from '@/components/ui/OrganicButton';
 import { OrganicChipButton } from '@/components/ui/OrganicButton';
+import { OrganicIcon } from '@/components/ui/OrganicIcon';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { notify } from '@/utils/feedback';
@@ -40,6 +42,8 @@ export default function AdminContentPage() {
   const [editing, setEditing] = useState<EditableItem | null>(null);
   const [draftCategory, setDraftCategory] = useState('');
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncSummary, setSyncSummary] = useState<{ text: string; isError: boolean } | null>(null);
 
   const items: EditableItem[] = tab === 'article' ? articles : videos;
 
@@ -157,6 +161,30 @@ export default function AdminContentPage() {
     }
   }, [closeEditor, draftCategory, editing, tab]);
 
+  const handleSyncWechat = useCallback(async () => {
+    if (syncing) return;
+    setSyncing(true);
+    setSyncSummary(null);
+    try {
+      const res = await adminApi.syncAdminWechatContent({ scope: 'all', force_full: false });
+      const msg = res.message || '公众号同步完成';
+      setSyncSummary({ text: msg, isError: false });
+      notify(msg);
+      try {
+        Taro.removeStorageSync('content_cache');
+      } catch {
+        // 清理本地课堂缓存失败不影响同步结果
+      }
+      await fetchList({ showLoading: false });
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || '同步失败，请稍后重试';
+      setSyncSummary({ text: msg, isError: true });
+      notify(msg);
+    } finally {
+      setSyncing(false);
+    }
+  }, [fetchList, syncing]);
+
   if (!isAdmin) {
     return (
       <OrganicBackground variant="morning">
@@ -177,9 +205,33 @@ export default function AdminContentPage() {
       <ScrollView className="admin-content__scroll" scrollY>
         <View className="admin-content__inner">
           <View className="admin-content__header">
-            <Text className="admin-content__title">内容管理</Text>
-            <Text className="admin-content__count">共 {pagination?.total ?? 0} 条</Text>
+            <View className="admin-content__header-meta">
+              <Text className="admin-content__title">公众号文章与视频</Text>
+              <Text className="admin-content__count">当前共 {pagination?.total ?? 0} 条</Text>
+            </View>
+            <View
+              className={`admin-content__sync-btn${syncing ? ' admin-content__sync-btn--disabled' : ''}`}
+              hoverClass="admin-content__sync-btn--pressed"
+              onClick={handleSyncWechat}
+            >
+              <OrganicIcon name="refresh" size={14} color="#FFFFFF" />
+              <Text className="admin-content__sync-btn-text">
+                {syncing ? '同步中...' : '立即同步'}
+              </Text>
+            </View>
           </View>
+
+          {syncSummary && (
+            <View
+              className={`admin-content__sync-banner${syncSummary.isError ? ' admin-content__sync-banner--error' : ''}`}
+            >
+              <Text
+                className={`admin-content__sync-banner-text${syncSummary.isError ? ' admin-content__sync-banner-text--error' : ''}`}
+              >
+                {syncSummary.text}
+              </Text>
+            </View>
+          )}
 
           <View className="admin-content__tabs">
             <OrganicChipButton
@@ -200,7 +252,7 @@ export default function AdminContentPage() {
             onInput={(e: { detail: { value: string } }) => setSearchText(e.detail.value)}
             onConfirm={handleSearch}
             confirmType="search"
-            leftIcon={'\u{1F50D}'}
+            leftIcon={<OrganicIcon name="search" size={16} color="#A3958F" />}
           />
 
           <View className="admin-content__filters">

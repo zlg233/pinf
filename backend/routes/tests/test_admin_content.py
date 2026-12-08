@@ -224,3 +224,60 @@ class TestPublicVideoFilter:
         resp = client.get("/api/content/videos", headers=_headers(app, uid))
         body = json.loads(resp.data)
         assert len(body["data"]) == 2
+
+
+class TestAdminWechatSync:
+    def test_普通用户不能触发立即同步(self, app, client):
+        _register(app)
+        uid = _make_user(app, "13000000021", "user")
+        resp = client.post("/api/admin/content/sync", json={}, headers=_headers(app, uid))
+        assert resp.status_code == 403
+
+    def test_管理员触发立即同步返回汇总并清空课堂缓存(self, app, client, monkeypatch):
+        import routes.admin_content as admin_content_mod
+
+        _register(app)
+        uid = _make_user(app, "13000000022", "admin")
+        _CACHE["articles:1:10::None"] = (9999999999, {"status": "success", "data": []})
+
+        monkeypatch.setattr(
+            admin_content_mod,
+            "sync_wechat_all",
+            lambda scope="all", force_full=False, **k: {
+                "scope": scope,
+                "articles": {"ok": True, "created": 3, "updated": 1, "skipped": 0},
+                "videos": {"ok": True, "created": 2, "updated": 0, "skipped": 0},
+            },
+        )
+
+        resp = client.post(
+            "/api/admin/content/sync",
+            json={"scope": "all", "force_full": False},
+            headers=_headers(app, uid),
+        )
+        assert resp.status_code == 200
+        body = json.loads(resp.data)
+        assert body["status"] == "success"
+        assert body["data"]["articles"]["created"] == 3
+        assert body["data"]["videos"]["created"] == 2
+        assert len(_CACHE) == 0
+
+    def test_同步全部失败返回400可读错误(self, app, client, monkeypatch):
+        import routes.admin_content as admin_content_mod
+
+        _register(app)
+        uid = _make_user(app, "13000000023", "admin")
+        monkeypatch.setattr(
+            admin_content_mod,
+            "sync_wechat_all",
+            lambda **k: {
+                "scope": "all",
+                "articles": {"ok": False, "error": "未配置 WECHAT_APP_ID / WECHAT_APP_SECRET"},
+                "videos": {"ok": False, "error": "未配置 WECHAT_APP_ID / WECHAT_APP_SECRET"},
+            },
+        )
+
+        resp = client.post("/api/admin/content/sync", json={}, headers=_headers(app, uid))
+        assert resp.status_code == 400
+        body = json.loads(resp.data)
+        assert "WECHAT_APP_ID" in body["message"]
