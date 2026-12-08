@@ -24,7 +24,8 @@ class TestWechatMiniprogramLogin:
             assert data["status"] == "success"
             assert "token" in data["data"]
             assert data["data"]["is_new_user"] is True
-            assert data["data"]["user"]["wxOpenid"] == "test_openid_12345"
+            assert data["data"]["user"]["hasWxBound"] is True
+            assert "wxOpenid" not in data["data"]["user"]
 
     def test_login_returns_existing_user(self, client, app):
         _register_auth_bp(app)
@@ -64,7 +65,8 @@ class TestWechatMiniprogramPhone:
 
         with patch('routes.auth.code2session') as mock_cs:
             mock_cs.return_value = {"openid": "test_openid_67890", "session_key": "sk"}
-            client.post('/api/auth/wechat/miniprogram', json={"code": "code1"})
+            login_res = client.post('/api/auth/wechat/miniprogram', json={"code": "code1"})
+            token = login_res.get_json()["data"]["token"]
 
         with patch('routes.auth.get_mp_access_token') as mock_token, \
              patch('routes.auth.requests.post') as mock_post:
@@ -75,29 +77,17 @@ class TestWechatMiniprogramPhone:
                 "phone_info": {"purePhoneNumber": "13800138000"}
             }
 
-            res = client.post('/api/auth/wechat/miniprogram/phone', json={
-                "code": "phone_code",
-                "openid": "test_openid_67890"
-            })
+            res = client.post(
+                '/api/auth/wechat/miniprogram/phone',
+                json={"code": "phone_code"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
             assert res.status_code == 200
             assert res.get_json()["status"] == "success"
             assert res.get_json()["data"]["user"]["phone"] == "13800138000"
 
-    def test_bind_phone_user_not_found(self, client, app):
+    def test_bind_phone_requires_auth(self, client, app):
         _register_auth_bp(app)
 
-        with patch('routes.auth.get_mp_access_token') as mock_token, \
-             patch('routes.auth.requests.post') as mock_post:
-            mock_token.return_value = "test_token"
-            mock_post.return_value.json.return_value = {
-                "errcode": 0,
-                "errmsg": "ok",
-                "phone_info": {"purePhoneNumber": "13800138000"}
-            }
-
-            res = client.post('/api/auth/wechat/miniprogram/phone', json={
-                "code": "phone_code",
-                "openid": "nonexistent"
-            })
-            assert res.status_code == 200
-            assert res.get_json()["data"]["user"] is None
+        res = client.post('/api/auth/wechat/miniprogram/phone', json={"code": "phone_code"})
+        assert res.status_code == 401

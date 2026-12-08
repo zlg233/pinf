@@ -6,7 +6,7 @@ from flask import Blueprint, jsonify, request, current_app
 from models import db
 from models.appointment import Appointment
 from models.notification_subscription import NotificationSubscription
-from utils.auth import token_required, validate_request_data
+from utils.auth import admin_required, token_required, validate_request_data
 from utils.notification_sender import send_expo_push
 from utils.wechat_mp_subscribe import send_subscribe_message
 
@@ -89,9 +89,9 @@ def create_subscription(current_user, data):
 
             existing_token = DeviceToken.query.filter_by(token=token_val).first()
             if existing_token:
-                existing_token.user_id = current_user.id
-                existing_token.last_seen_at = db.func.now()
-                db.session.add(existing_token)
+                if existing_token.user_id == current_user.id:
+                    existing_token.last_seen_at = db.func.now()
+                    db.session.add(existing_token)
             else:
                 db.session.add(DeviceToken(user_id=current_user.id, token=token_val, platform=None))
 
@@ -121,10 +121,10 @@ def create_subscription(current_user, data):
             return jsonify({'status': 'error', 'message': '订阅已创建，但即时发送失败', 'data': sub.to_dict()}), 502
 
         return jsonify({'status': 'success', 'message': '订阅创建成功', 'data': sub.to_dict()})
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
         logger.exception('create subscription failed')
-        return jsonify({'status': 'error', 'message': f'创建失败: {exc}'}), 500
+        return jsonify({'status': 'error', 'message': '创建订阅失败，请稍后重试'}), 500
 
 
 @notifications_bp.route('/notifications/subscriptions/<int:subscription_id>', methods=['DELETE'])
@@ -137,10 +137,10 @@ def cancel_subscription(current_user, subscription_id):
         db.session.delete(sub)
         db.session.commit()
         return jsonify({'status': 'success', 'message': '订阅已取消'})
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
         logger.exception('cancel subscription failed')
-        return jsonify({'status': 'error', 'message': f'取消失败: {exc}'}), 500
+        return jsonify({'status': 'error', 'message': '取消订阅失败，请稍后重试'}), 500
 
 
 @notifications_bp.route('/notifications/test-send', methods=['POST'])
@@ -165,21 +165,28 @@ def test_send(current_user, data):
         sub.sent_at = datetime.utcnow()
         db.session.commit()
         return jsonify({'status': 'success', 'message': '测试发送成功', 'data': sub.to_dict()})
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
         logger.exception('test send failed')
-        return jsonify({'status': 'error', 'message': f'测试发送失败: {exc}'}), 500
+        return jsonify({'status': 'error', 'message': '测试发送失败，请稍后重试'}), 500
 
 
 @notifications_bp.route('/notifications/subscribe/miniprogram', methods=['POST'])
 @token_required
 @validate_request_data([
     {'name': 'appointment_id', 'type': int},
-    {'name': 'openid', 'type': str},
     {'name': 'remind_time', 'type': str},
 ])
 def miniprogram_subscribe(current_user, data):
-    """小程序订阅消息授权 — 前端 requestSubscribeMessage 成功后记录到后端"""
+    """小程序订阅消息授权 — 始终使用当前登录用户已绑定的 wx_openid，不信任客户端传参。"""
+    if not current_user.wx_openid:
+        return jsonify({'status': 'error', 'message': '当前账号未绑定微信，无法订阅小程序提醒'}), 400
+
+    try:
+        remind_time = _parse_iso_to_utc_naive(data['remind_time'])
+    except ValueError:
+        return jsonify({'status': 'error', 'message': 'remind_time 格式错误，需要 ISO8601'}), 400
+
     appointment = Appointment.query.filter_by(id=data['appointment_id'], user_id=current_user.id).first()
     if not appointment:
         return jsonify({'status': 'error', 'message': '预约不存在或无权限'}), 404
@@ -189,8 +196,8 @@ def miniprogram_subscribe(current_user, data):
         baby_id=appointment.baby_id,
         appointment_id=data['appointment_id'],
         channel='wechat_mp',
-        token=data['openid'],
-        remind_time=_parse_iso_to_utc_naive(data['remind_time']),
+        token=current_user.wx_openid,
+        remind_time=remind_time,
         status='pending',
     )
     db.session.add(subscription)
@@ -199,9 +206,10 @@ def miniprogram_subscribe(current_user, data):
 
 
 @notifications_bp.route('/notifications/send/miniprogram', methods=['POST'])
-def send_miniprogram_notification():
-    """发送小程序订阅消息（内部调用或定时任务触发）"""
-    data = request.get_json()
+@admin_required
+def send_miniprogram_notification(current_user):
+    """发送小程序订阅消息（仅管理员或内部调度器可触发）。"""
+    data = request.get_json(silent=True)
     if not data or 'subscription_id' not in data:
         return jsonify({'status': 'error', 'message': '缺少 subscription_id'}), 400
 

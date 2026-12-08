@@ -1,7 +1,10 @@
+import logging
 from functools import wraps
 from flask import request, jsonify
 from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
 from models.user import User
+
+logger = logging.getLogger(__name__)
 
 
 def token_required(f):
@@ -20,7 +23,8 @@ def token_required(f):
             return f(current_user=user, *args, **kwargs)
 
         except Exception as exc:  # pragma: no cover - 简单认证异常处理
-            return jsonify({"status": "error", "message": f"认证失败: {exc}"}), 401
+            logger.warning("JWT 认证失败: %s", exc)
+            return jsonify({"status": "error", "message": "认证失败，请重新登录"}), 401
 
     return decorated
 
@@ -35,7 +39,8 @@ def admin_required(f):
             current_user_id = get_jwt_identity()
             user = User.query.get(current_user_id)
         except Exception as exc:  # pragma: no cover - 认证异常统一按未登录处理
-            return jsonify({"status": "error", "message": f"认证失败: {exc}"}), 401
+            logger.warning("管理员 JWT 认证失败: %s", exc)
+            return jsonify({"status": "error", "message": "认证失败，请重新登录"}), 401
 
         if not user:
             return jsonify({"status": "error", "message": "用户不存在"}), 401

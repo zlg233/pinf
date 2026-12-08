@@ -14,10 +14,9 @@ export async function requestSubscribeMessage(tmplIds: string[]) {
   return Taro.requestSubscribeMessage({ tmplIds, entityIds: [] });
 }
 
-// 小程序订阅授权后记录到后端
+// 小程序订阅授权后记录到后端（后端直接读取当前登录用户的 wx_openid）
 export async function subscribeMiniprogram(data: {
   appointment_id: number;
-  openid: string;
   remind_time: string;
 }) {
   const res = await api.post<ApiResponse<NotificationSubscription>>('/notifications/subscribe/miniprogram', data);

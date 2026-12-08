@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useAuthStore } from '@/store';
+import { useFeaturesStore } from '@/store/features';
 import { sendPhoneCode, phoneLogin, passwordLogin, wxMiniprogramLogin, wxBindPhone } from '@/services/api/auth';
 import { Button } from '@tarojs/components';
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
@@ -10,9 +11,8 @@ import { OrganicButton } from '@/components/ui/OrganicButton';
 import { Input } from '@/components/ui/Input';
 import { notify } from '@/utils/feedback';
 import { CONSENT_REQUIRED_MESSAGE, ensureConsent } from '@/domain/legal/consent';
+import { resolveLoginModeState, type LoginMode } from '@/domain/auth/loginModes';
 import './index.scss';
-
-type LoginMode = 'code' | 'password';
 
 export default function LoginPage() {
   // ---- Form State ----
@@ -30,6 +30,14 @@ export default function LoginPage() {
 
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const authStore = useAuthStore();
+  const { features, loaded: featuresLoaded, fetchFeatures } = useFeaturesStore();
+  const { showCodeMode, effectiveMode } = resolveLoginModeState(features.sms_login, loginMode);
+
+  useEffect(() => {
+    if (!featuresLoaded) {
+      fetchFeatures();
+    }
+  }, [featuresLoaded, fetchFeatures]);
 
   // ---- Cleanup on Unmount ----
   useEffect(() => {
@@ -116,7 +124,7 @@ export default function LoginPage() {
     }
 
     // Code / Password validation
-    if (loginMode === 'code') {
+    if (effectiveMode === 'code') {
       if (!code) {
         setFormError('请输入验证码');
         return;
@@ -140,7 +148,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       const res =
-        loginMode === 'code'
+        effectiveMode === 'code'
           ? await phoneLogin(phone, code)
           : await passwordLogin(phone, password);
 
@@ -180,10 +188,10 @@ export default function LoginPage() {
       await authStore.login(user, token, is_new_user);
 
       if (is_new_user) {
-        // 新用户通过 getPhoneNumber 获取手机号
+        // 新用户通过 getPhoneNumber 获取手机号（后端按 JWT 绑定到当前用户）
         const mpCode = e?.detail?.code;
-        if (mpCode && user.wxOpenid) {
-          await wxBindPhone(mpCode, user.wxOpenid);
+        if (mpCode) {
+          await wxBindPhone(mpCode);
         }
         await Taro.redirectTo({ url: '/pages/set-password/index' });
       } else {
@@ -242,31 +250,33 @@ export default function LoginPage() {
             <View className="login__card-content">
               <Text className="login__card-title">手机号登录</Text>
 
-              {/* ---- Mode Switch ---- */}
-              <View className="login__mode-switch">
-                <View
-                  className={`login__mode-btn${loginMode === 'code' ? ' login__mode-btn--active' : ''}`}
-                  hoverClass="login__mode-btn--hover"
-                  onClick={() => handleModeChange('code')}
-                >
-                  <Text
-                    className={`login__mode-text${loginMode === 'code' ? ' login__mode-text--active' : ''}`}
+              {/* ---- Mode Switch（后端开通阿里云短信后自动亮出验证码登录，免审核） ---- */}
+              {showCodeMode && (
+                <View className="login__mode-switch">
+                  <View
+                    className={`login__mode-btn${effectiveMode === 'code' ? ' login__mode-btn--active' : ''}`}
+                    hoverClass="login__mode-btn--hover"
+                    onClick={() => handleModeChange('code')}
                   >
-                    验证码登录
-                  </Text>
-                </View>
-                <View
-                  className={`login__mode-btn${loginMode === 'password' ? ' login__mode-btn--active' : ''}`}
-                  hoverClass="login__mode-btn--hover"
-                  onClick={() => handleModeChange('password')}
-                >
-                  <Text
-                    className={`login__mode-text${loginMode === 'password' ? ' login__mode-text--active' : ''}`}
+                    <Text
+                      className={`login__mode-text${effectiveMode === 'code' ? ' login__mode-text--active' : ''}`}
+                    >
+                      验证码登录
+                    </Text>
+                  </View>
+                  <View
+                    className={`login__mode-btn${effectiveMode === 'password' ? ' login__mode-btn--active' : ''}`}
+                    hoverClass="login__mode-btn--hover"
+                    onClick={() => handleModeChange('password')}
                   >
-                    密码登录
-                  </Text>
+                    <Text
+                      className={`login__mode-text${effectiveMode === 'password' ? ' login__mode-text--active' : ''}`}
+                    >
+                      密码登录
+                    </Text>
+                  </View>
                 </View>
-              </View>
+              )}
 
               {/* ---- Phone Input ---- */}
               <View className="login__field">
@@ -280,7 +290,7 @@ export default function LoginPage() {
               </View>
 
               {/* ---- Code Mode ---- */}
-              {loginMode === 'code' && (
+              {effectiveMode === 'code' && (
                 <View className="login__field">
                   <View className="login__code-row">
                     <View className="login__code-input-wrap">
@@ -311,7 +321,7 @@ export default function LoginPage() {
               )}
 
               {/* ---- Password Mode ---- */}
-              {loginMode === 'password' && (
+              {effectiveMode === 'password' && (
                 <View className="login__field">
                   <Input
                     type="text"

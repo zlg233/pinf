@@ -117,10 +117,9 @@ async function request<T = any>(url: string, options: {
       err.response = { data: res.data, status: res.statusCode, statusText: 'Error', headers: res.header };
       console.error('API Error:', {
         message: extractErrorMessage(err),
-        method: options.method,
-        url: fullUrl,
+        method: options.method || 'GET',
+        path: url,
         status: res.statusCode,
-        response: res.data,
       });
       throw err;
     }

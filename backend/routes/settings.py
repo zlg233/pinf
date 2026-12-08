@@ -1,17 +1,19 @@
-from flask import Blueprint, jsonify
-from config import Config
+from flask import Blueprint, current_app, jsonify
+from utils.sms_provider import is_sms_login_enabled
 
 settings_bp = Blueprint("settings", __name__)
 
 
 @settings_bp.route("/settings/features", methods=["GET"])
 def get_features():
-    """返回前端功能开关状态，供前端控制页面/入口可见性"""
+    """返回前端功能开关状态，供前端控制页面/入口可见性。"""
+    cfg = current_app.config
     return jsonify({
         "status": "success",
         "data": {
-            "ai_qa": Config.FEATURE_AI_QA,
-            "classroom_video": Config.FEATURE_CLASSROOM_VIDEO,
-            "classroom_article": Config.FEATURE_CLASSROOM_ARTICLE,
-        }
+            "ai_qa": bool(cfg.get("FEATURE_AI_QA", True)),
+            "classroom_video": bool(cfg.get("FEATURE_CLASSROOM_VIDEO", True)),
+            "classroom_article": bool(cfg.get("FEATURE_CLASSROOM_ARTICLE", True)),
+            "sms_login": is_sms_login_enabled(cfg),
+        },
     })

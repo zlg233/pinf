@@ -132,6 +132,19 @@ def upsert_baby_care_profile(current_user, baby_id):
 @care_plan_bp.route("/babies/<int:baby_id>/care-plans/generate", methods=["POST"])
 @token_required
 def generate_baby_care_plan(current_user, baby_id):
+    from flask import current_app
+    from utils.rate_limit import check_rate_limit
+
+    cfg = current_app.config
+    allowed, retry_after = check_rate_limit(
+        "care_plan_generate",
+        str(current_user.id),
+        int(cfg.get("RATE_LIMIT_AI_MAX_ATTEMPTS", 20)),
+        int(cfg.get("RATE_LIMIT_AI_WINDOW_SECONDS", 300)),
+    )
+    if not allowed:
+        return jsonify({"status": "error", "message": f"生成计划过于频繁，请 {retry_after} 秒后再试"}), 429
+
     baby = _get_owned_baby(current_user.id, baby_id)
     if not baby:
         return jsonify({"status": "error", "message": "宝宝不存在或无权限"}), 404

@@ -54,5 +54,5 @@ USER nobody
 # 暴露端口
 EXPOSE 5010
 
-# 启动命令（使用 uv run）
-CMD ["uv", "run", "python", "app.py"]
+# 启动命令（使用 Gunicorn WSGI，单 worker + 多线程避免内置定时调度器重复运行）
+CMD ["uv", "run", "gunicorn", "--bind", "0.0.0.0:5010", "--workers", "1", "--threads", "8", "--timeout", "180", "app:create_app()"]

@@ -2,11 +2,29 @@ import { Component, PropsWithChildren } from 'react';
 import Taro from '@tarojs/taro';
 import { useAuthStore } from './store';
 import { useFeaturesStore } from './store/features';
+import { setUnauthorizedHandler } from './services/api/client';
 import { PUBLIC_PAGE_ROUTES } from './domain/legal/public-pages';
 import './app.scss';
 
+let handlingUnauthorized = false;
+
 class App extends Component<PropsWithChildren> {
   componentDidMount() {
+    setUnauthorizedHandler(async () => {
+      if (handlingUnauthorized) return;
+      handlingUnauthorized = true;
+      try {
+        await useAuthStore.getState().logout();
+        const pages = Taro.getCurrentPages();
+        const currentRoute = (pages[pages.length - 1] as any)?.route || '';
+        if (currentRoute !== 'pages/login/index' && PUBLIC_PAGE_ROUTES.indexOf(currentRoute) < 0) {
+          await Taro.reLaunch({ url: '/pages/login/index' });
+        }
+      } finally {
+        handlingUnauthorized = false;
+      }
+    });
+
     this.checkAuth();
     useFeaturesStore.getState().fetchFeatures();
   }
