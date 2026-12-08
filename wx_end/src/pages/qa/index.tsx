@@ -16,6 +16,7 @@ import Taro from '@tarojs/taro';
 
 import { Modal } from '@/components/ui/Modal';
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
+import { OrganicIcon } from '@/components/ui/OrganicIcon';
 import { getChatHistory, sendChatMessage, clearChatHistory } from '@/services/api/chat';
 import { useAuthStore } from '@/store';
 import { useBabyStore } from '@/store/babyStore';
@@ -235,10 +236,6 @@ export default function QAPage() {
 
   // ── 事件处理 ──
 
-  const handleGoBack = () => {
-    Taro.navigateBack();
-  };
-
   const handleDraftInput = (e: any) => {
     const text = e.detail.value;
     setDraft(text);
@@ -272,9 +269,11 @@ export default function QAPage() {
         <View
           className={`page-qa__avatar${isUser ? ' page-qa__avatar--user' : ' page-qa__avatar--ai'}`}
         >
-          <Text className="page-qa__avatar-icon">
-            {isUser ? '\u{1F464}' : '\u2600\uFE0F'}
-          </Text>
+          <OrganicIcon
+            name={isUser ? 'user' : 'sparkles'}
+            size={17}
+            color="#FFFFFF"
+          />
         </View>
 
         {/* 消息主体 */}
@@ -355,20 +354,13 @@ export default function QAPage() {
     <OrganicBackground variant="morning">
       <View className="page-qa">
         {/* ═══════════════════════════════════════════
-            头部
+            顶部会话信息栏（原生导航栏已承载标题与返回）
             ═══════════════════════════════════════════ */}
-        <View className="page-qa__header">
-          <View
-            className="page-qa__back-btn"
-            onClick={handleGoBack}
-            hoverClass="page-qa__back-btn--pressed"
-          >
-            <Text className="page-qa__back-icon">{'\u2039'}</Text>
-          </View>
-          <View className="page-qa__header-info">
-            <Text className="page-qa__title">智能育儿问答</Text>
+        <View className="page-qa__context-bar">
+          <View className="page-qa__context-badge">
+            <OrganicIcon name="sparkles" size={14} color="#D96B58" />
             <Text className="page-qa__subtitle">
-              {headerSubtitle} &middot; 当前用户：{userDisplayName}
+              {headerSubtitle} &middot; {userDisplayName}
             </Text>
           </View>
           <View
@@ -376,7 +368,7 @@ export default function QAPage() {
             onClick={handleClearHistory}
             hoverClass="page-qa__clear-btn--pressed"
           >
-            <Text className="page-qa__clear-btn-text">清空</Text>
+            <Text className="page-qa__clear-btn-text">清空会话</Text>
           </View>
         </View>
 
@@ -397,7 +389,7 @@ export default function QAPage() {
             /* ---- 空状态 / 问候语 ---- */
             <View className="page-qa__center-state">
               <View className="page-qa__empty-icon-wrap">
-                <Text className="page-qa__empty-icon">{'\u{1F44B}'}</Text>
+                <OrganicIcon name="chat" size={38} color="#D96B58" />
               </View>
               <Text className="page-qa__empty-title">开始你的育儿问答</Text>
               <Text className="page-qa__empty-subtext">
@@ -444,7 +436,7 @@ export default function QAPage() {
               {isSending ? (
                 <View className="page-qa__spinner page-qa__spinner--white" />
               ) : (
-                <Text className="page-qa__send-icon">{'\u{1F4E8}'}</Text>
+                <OrganicIcon name="send" size={16} color="#FFFFFF" />
               )}
             </View>
           </View>

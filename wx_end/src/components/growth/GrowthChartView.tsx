@@ -15,6 +15,7 @@ import Taro from '@tarojs/taro';
 import { EcCanvas } from '@/components/ui/ec-canvas';
 import { Modal } from '@/components/ui/Modal';
 import { OrganicCard } from '@/components/ui/OrganicCard';
+import { OrganicIcon } from '@/components/ui/OrganicIcon';
 import { buildGrowthCurveModel } from '@/domain/growthCurve/engine';
 import { buildChartOption, SERIES_COLORS, METRIC_META } from './chartOptions';
 import type { GrowthMetric } from '@/types/growth';
@@ -288,7 +289,7 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
             onClick={() => setGuideVisible(true)}
             hoverClass="growth-chart__header-btn--pressed"
           >
-            <Text>\u2753</Text>
+            <OrganicIcon name="help" size={16} color="#C96453" />
           </View>
           {/* 全屏 */}
           <View
@@ -296,7 +297,7 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
             onClick={() => setFullscreenVisible(true)}
             hoverClass="growth-chart__header-btn--pressed"
           >
-            <Text>\u26F6</Text>
+            <OrganicIcon name="expand" size={15} color="#786B66" />
           </View>
           {/* 刷新 */}
           <View
@@ -304,7 +305,7 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
             onClick={handleRefresh}
             hoverClass="growth-chart__header-btn--pressed"
           >
-            <Text>\u21BB</Text>
+            <OrganicIcon name="refresh" size={15} color="#786B66" />
           </View>
         </View>
       </View>

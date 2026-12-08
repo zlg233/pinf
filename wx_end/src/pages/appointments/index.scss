@@ -12,49 +12,18 @@
 }
 
 .page-appointments__scroll-inner {
-  padding: 0 $spacing-lg;
-  padding-bottom: 80px;
+  padding: $spacing-sm $spacing-lg 80px;
 }
 
-// ── Header ──
-.page-appointments__header {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 44px;
-  padding-bottom: $spacing-md;
-}
-
-.page-appointments__back-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+.page-appointments__empty-icon-wrap {
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
   background-color: $organic-primary-pale;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.page-appointments__back-btn--pressed {
-  opacity: 0.6;
-}
-
-.page-appointments__back-icon {
-  font-size: $font-size-lg;
-  color: $organic-text-primary;
-  line-height: 1;
-}
-
-.page-appointments__title {
-  font-size: $font-size-lg;
-  font-weight: $font-weight-semibold;
-  color: $organic-text-primary;
-}
-
-.page-appointments__placeholder {
-  width: 40px;
-  height: 40px;
+  margin-bottom: $spacing-sm;
 }
 
 // ── Summary Card ──
@@ -84,7 +53,7 @@
 .page-appointments__summary-value {
   font-size: $font-size-xl;
   font-weight: $font-weight-bold;
-  color: $organic-primary-main;
+  color: $organic-primary-text;
 }
 
 .page-appointments__summary-hint {
@@ -95,14 +64,15 @@
 
 // ── Add Button ──
 .page-appointments__add-btn {
-  background-color: $organic-primary-main;
-  padding: $spacing-md 0;
+  background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
+  height: 46px;
+  padding: 0;
   border-radius: $radius-pill;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 8px rgba($organic-primary-main, 0.3);
-  margin-top: $spacing-md;
+  box-shadow: 0 6px 14px rgba(240, 147, 131, 0.30);
+  margin: $spacing-md 0;
 }
 
 .page-appointments__add-btn--pressed {

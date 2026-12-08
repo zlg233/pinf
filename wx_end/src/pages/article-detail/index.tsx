@@ -95,11 +95,6 @@ export default function ArticleDetailPage() {
     fetchDetail();
   }, [fetchDetail]);
 
-  // ── 返回 ──
-  const handleBack = () => {
-    Taro.navigateBack();
-  };
-
   // ── 渲染 ──
   return (
     <OrganicBackground variant="morning">
@@ -110,18 +105,6 @@ export default function ArticleDetailPage() {
         showScrollbar={false}
       >
         <View className="page-article-detail__scroll-inner">
-        {/* ════ 头部 ════ */}
-        <View className="page-article-detail__header">
-          <View
-            className="page-article-detail__back-btn"
-            onClick={handleBack}
-            hoverClass="page-article-detail__back-btn--pressed"
-          >
-            <Text className="page-article-detail__back-icon">{'\u2039'}</Text>
-            <Text className="page-article-detail__back-text">返回</Text>
-          </View>
-        </View>
-
           {/* ── 加载状态 ── */}
           {loading ? (
             <View className="page-article-detail__loading">

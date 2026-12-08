@@ -2,28 +2,52 @@
 @import '../ui/styles/mixins.scss';
 
 .action-grid {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  row-gap: $spacing-sm;
+  display: grid;
+  gap: 10px;
+
+  &--cols4 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  &--cols3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  &--bento5 {
+    grid-template-columns: repeat(6, 1fr);
+
+    .action-grid__item {
+      grid-column: span 2;
+      min-height: 82px;
+    }
+
+    .action-grid__item--wide {
+      grid-column: span 3;
+      min-height: 60px;
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      padding: 11px 14px;
+    }
+  }
 
   &__item {
-    width: 23%;
-    aspect-ratio: 1;
-    border-radius: $radius-cozy;
-    padding: $spacing-sm;
+    border-radius: 18px;
+    padding: 11px;
+    min-height: 82px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     align-items: flex-start;
     box-sizing: border-box;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-    @include shadow-small;
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow: 0 4px 14px rgba(61, 51, 48, 0.04);
+    transition: transform 0.18s ease, opacity 0.18s ease;
 
     &--pressed {
-      transform: scale(0.95);
-      opacity: 0.85;
+      transform: scale(0.96);
+      opacity: 0.88;
     }
   }
 
@@ -31,22 +55,24 @@
     width: 38px;
     height: 38px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 2px 6px rgba(61, 51, 48, 0.04);
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
   }
 
   &__icon {
     font-size: $font-size-md;
-    color: $organic-primary-main;
+    color: $organic-primary-text;
     line-height: 1;
   }
 
   &__title {
-    font-size: $font-size-xs;
-    font-weight: $font-weight-bold;
+    font-size: 13px;
+    font-weight: $font-weight-semibold;
     color: $organic-text-primary;
-    line-height: 1.2;
+    line-height: 1.3;
   }
 }

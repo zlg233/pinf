@@ -4,10 +4,11 @@ import Taro, { useDidShow } from '@tarojs/taro';
 
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { OrganicCard } from '@/components/ui/OrganicCard';
+import { OrganicIcon } from '@/components/ui/OrganicIcon';
 import { Modal } from '@/components/ui/Modal';
 import { BabyForm } from '@/components/ui/BabyForm';
 import { FloatingActionButton } from '@/components/home/FloatingActionButton';
-import { ActionGrid } from '@/components/home/ActionGrid';
+import { ActionGrid, type ActionItem } from '@/components/home/ActionGrid';
 import GrowthRecordModal from '@/components/home/GrowthRecordModal';
 import AppointmentModal from '@/components/home/AppointmentModal';
 import AppointmentInfoOnceModal from '@/components/home/AppointmentInfoOnceModal';
@@ -220,34 +221,44 @@ export default function Index() {
     {
       id: 'care-plan',
       title: '护理计划',
-      icon: '🩺',
+      iconName: 'heart',
+      tint: '#FDF0F3',
+      iconColor: '#C85A70',
       onClick: () => Taro.navigateTo({ url: '/pages/care-plan/index' }),
     },
     {
       id: 'growth',
       title: '成长曲线',
-      icon: '📈',
+      iconName: 'trend',
+      tint: '#FFF0EC',
+      iconColor: '#D96B58',
       onClick: () => Taro.navigateTo({ url: '/pages/growth/index' }),
     },
     features.ai_qa && {
       id: 'qa',
       title: 'AI 问答',
-      icon: '💬',
+      iconName: 'chat',
+      tint: '#FFF4E6',
+      iconColor: '#CF8246',
       onClick: () => Taro.navigateTo({ url: '/pages/qa/index' }),
     },
     {
       id: 'appointment',
       title: '添加预约',
-      icon: '📅',
+      iconName: 'calendar',
+      tint: '#EEF7FA',
+      iconColor: '#4B89A6',
       onClick: () => setShowAppointmentModal(true),
     },
     features.classroom_article && {
       id: 'classroom',
       title: '内容课堂',
-      icon: '📚',
+      iconName: 'book',
+      tint: '#EFF8F1',
+      iconColor: '#4E9466',
       onClick: () => Taro.switchTab({ url: '/pages/classroom/index' }),
     },
-  ].filter(Boolean) as Array<{ id: string; title: string; icon: string; onClick: () => void }>;
+  ].filter(Boolean) as ActionItem[];
 
   // ========== Render ==========
   return (
@@ -296,8 +307,8 @@ export default function Index() {
                 </View>
               </View>
               <View className="index__switch-indicator">
-                <Text className="index__switch-text">管理</Text>
-                <Text className="index__switch-arrow">{'>'}</Text>
+                <Text className="index__switch-text">切换 / 管理</Text>
+                <Text className="index__switch-arrow">{'›'}</Text>
               </View>
             </View>
 
@@ -507,21 +518,33 @@ export default function Index() {
         {/* Content Classroom */}
         {(features.classroom_article || features.classroom_video) && (
           <>
-            <View className="index__section-header">
-              <Text className="index__section-title">内容课堂</Text>
+            <View className="index__section-header" style={{ marginTop: '16px' }}>
+              <Text className="index__section-title">育儿百科课堂</Text>
+              <View
+                onClick={() => Taro.switchTab({ url: '/pages/classroom/index' })}
+                hoverClass="index__section-link--pressed"
+              >
+                <Text className="index__section-link">进入课堂 ›</Text>
+              </View>
             </View>
 
-            <OrganicCard shadow>
-              <View
-                className="index__classroom-item"
-                onClick={() => Taro.switchTab({ url: '/pages/classroom/index' })}
-              >
-                <View className="index__classroom-tag">
-                  <Text className="index__classroom-tag-text">课堂</Text>
+            <OrganicCard
+              shadow
+              onPress={() => Taro.switchTab({ url: '/pages/classroom/index' })}
+            >
+              <View className="index__classroom-banner">
+                <View className="index__classroom-icon-wrap">
+                  <OrganicIcon name="book" size={22} color="#4E9466" />
                 </View>
-                <Text className="index__classroom-title">
-                  查看最新课堂内容与文章
-                </Text>
+                <View className="index__classroom-body">
+                  <Text className="index__classroom-title">
+                    早产儿居家照护与随访指南
+                  </Text>
+                  <Text className="index__classroom-subtitle">
+                    查看精选喂养、睡眠、护理科普文章与视频
+                  </Text>
+                </View>
+                <Text className="index__classroom-arrow">{'›'}</Text>
               </View>
             </OrganicCard>
           </>

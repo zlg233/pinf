@@ -6,6 +6,8 @@
 
 // Primary - Coral
 $organic-primary-main: #FFB5A7 !default;
+$organic-primary-deep: #F09383 !default;
+$organic-primary-text: #C96453 !default;
 $organic-primary-soft: #FFD4CC !default;
 $organic-primary-pale: #FFF0EC !default;
 
@@ -15,22 +17,22 @@ $organic-accent-mint: #C8E6C9 !default;
 $organic-accent-lavender: #E1D5E7 !default;
 $organic-accent-sky: #B8E0E8 !default;
 
-// Text colors
-$organic-text-primary: #4A4A4A !default;
-$organic-text-secondary: #7A7A7A !default;
-$organic-text-tertiary: #AAAAAA !default;
+// Text colors (warm espresso-charcoal & taupe hierarchy)
+$organic-text-primary: #3D3330 !default;
+$organic-text-secondary: #786B66 !default;
+$organic-text-tertiary: #A3958F !default;
 
 // Background colors
 $organic-bg-cream: #FFF9F5 !default;
 $organic-bg-paper: #FFFEFC !default;
 
-// Border colors (rgba values)
-$organic-border-subtle: rgba(74, 74, 74, 0.06) !default;
-$organic-border-light: rgba(74, 74, 74, 0.12) !default;
-$organic-border-default: rgba(74, 74, 74, 0.18) !default;
-$organic-border-strong: rgba(74, 74, 74, 0.25) !default;
-$organic-border-accent: rgba(255, 181, 167, 0.45) !default;
-$organic-border-danger: rgba(197, 74, 74, 0.45) !default;
+// Border colors (warm-tinted rgba values, no cold grey outlines)
+$organic-border-subtle: rgba(140, 95, 86, 0.08) !default;
+$organic-border-light: rgba(140, 95, 86, 0.13) !default;
+$organic-border-default: rgba(140, 95, 86, 0.17) !default;
+$organic-border-strong: rgba(201, 100, 83, 0.35) !default;
+$organic-border-accent: rgba(240, 147, 131, 0.42) !default;
+$organic-border-danger: rgba(197, 74, 74, 0.42) !default;
 
 // Glass variant colors
 $glass-bg: rgba(255, 255, 255, 0.7) !default;

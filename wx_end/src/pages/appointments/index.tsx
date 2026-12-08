@@ -18,6 +18,7 @@ import AppointmentModal from '@/components/home/AppointmentModal';
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { OrganicCard } from '@/components/ui/OrganicCard';
 import { OrganicButton } from '@/components/ui/OrganicButton';
+import { OrganicIcon } from '@/components/ui/OrganicIcon';
 
 import { useAppointmentStore } from '@/store/appointmentStore';
 import { useBabyStore } from '@/store/babyStore';
@@ -75,10 +76,6 @@ export default function AppointmentPage() {
   const grouped = useMemo(() => groupAppointments(filtered, 3), [filtered]);
 
   // ── 事件处理 ──
-
-  const handleGoBack = () => {
-    Taro.navigateBack();
-  };
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -252,19 +249,6 @@ export default function AppointmentPage() {
         onRefresherRefresh={handleRefresh}
       >
         <View className="page-appointments__scroll-inner">
-        {/* ════ 头部 ════ */}
-        <View className="page-appointments__header">
-          <View
-            className="page-appointments__back-btn"
-            onClick={handleGoBack}
-            hoverClass="page-appointments__back-btn--pressed"
-          >
-            <Text className="page-appointments__back-icon">{'\u2039'}</Text>
-          </View>
-          <Text className="page-appointments__title">预约 / 复诊</Text>
-          <View className="page-appointments__placeholder" />
-        </View>
-
         {/* ════ 概要统计卡片 ════ */}
           <OrganicCard shadow>
             <View className="page-appointments__summary-row">
@@ -330,7 +314,9 @@ export default function AppointmentPage() {
           {!loading && !filtered.length && !error ? (
             <OrganicCard variant="ghost">
               <View className="page-appointments__empty-box">
-                <Text className="page-appointments__empty-icon">{'\u{1F4C6}'}</Text>
+                <View className="page-appointments__empty-icon-wrap">
+                  <OrganicIcon name="calendar" size={30} color="#D96B58" />
+                </View>
                 <Text className="page-appointments__empty-text">暂无预约</Text>
                 <Text className="page-appointments__empty-subtext">点击上方按钮添加复诊预约</Text>
               </View>

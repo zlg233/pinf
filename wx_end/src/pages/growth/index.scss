@@ -4,61 +4,6 @@
 
 @use '../../components/ui/styles/variables' as *;
 
-// ── Header ──
-.page-growth__header {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 44px;
-  padding-bottom: $spacing-md;
-}
-
-.page-growth__back-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background-color: $organic-primary-pale;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.page-growth__back-btn--pressed {
-  opacity: 0.6;
-}
-
-.page-growth__back-icon {
-  font-size: $font-size-lg;
-  color: $organic-text-primary;
-  line-height: 1;
-}
-
-.page-growth__title {
-  font-size: $font-size-lg;
-  font-weight: $font-weight-semibold;
-  color: $organic-text-primary;
-}
-
-.page-growth__refresh-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.page-growth__refresh-btn--pressed {
-  opacity: 0.6;
-}
-
-.page-growth__refresh-icon {
-  font-size: $font-size-lg;
-  color: $organic-text-secondary;
-  line-height: 1;
-}
-
 // ── Scroll View ──
 .page-growth__scroll {
   flex: 1;
@@ -67,8 +12,7 @@
 }
 
 .page-growth__scroll-inner {
-  padding: 0 $spacing-lg;
-  padding-bottom: 80px;
+  padding: $spacing-xs 0 80px;
 }
 
 // ── Center (Empty State) ──
@@ -81,8 +25,14 @@
   gap: $spacing-md;
 }
 
-.page-growth__center-icon {
-  font-size: $font-size-3xl;
+.page-growth__center-icon-wrap {
+  width: 72px;
+  height: 72px;
+  border-radius: 36px;
+  background-color: $organic-primary-pale;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .page-growth__center-text {
@@ -93,26 +43,31 @@
 // ── Baby Card (shell handled by OrganicCard, inner text styles below) ──
 
 .page-growth__baby-name {
+  display: block;
   font-size: $font-size-md;
   font-weight: $font-weight-semibold;
   color: $organic-text-primary;
-  margin-bottom: $spacing-xs;
+  margin-bottom: 4px;
+  line-height: 1.35;
 }
 
 .page-growth__baby-meta {
+  display: block;
   font-size: $font-size-sm;
   color: $organic-text-secondary;
+  line-height: 1.35;
 }
 
 // ── View Switch ──
 .page-growth__view-switch {
   display: flex;
   flex-direction: row;
-  background-color: $color-muted-bg;
-  border-radius: $radius-soft;
-  padding: $spacing-xs;
+  background-color: $organic-primary-pale;
+  border: 1px solid $organic-border-subtle;
+  border-radius: $radius-pill;
+  padding: 4px;
   margin: $spacing-md $spacing-lg 0;
-  gap: $spacing-xs;
+  gap: 4px;
 }
 
 .page-growth__view-tab {
@@ -121,13 +76,14 @@
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: $spacing-xs;
-  padding: $spacing-sm 0;
-  border-radius: $radius-cozy;
+  gap: 6px;
+  padding: 8px 0;
+  border-radius: $radius-pill;
 }
 
 .page-growth__view-tab--active {
   background-color: $organic-bg-paper;
+  box-shadow: 0 2px 8px rgba(61, 51, 48, 0.06);
 }
 
 .page-growth__view-tab--pressed {
@@ -149,7 +105,7 @@
 }
 
 .page-growth__view-tab-text--active {
-  color: $organic-primary-main;
+  color: $organic-primary-text;
   font-weight: $font-weight-semibold;
 }
 
@@ -160,15 +116,15 @@
 
 // ── Add Record Button ──
 .page-growth__add-btn {
-  background-color: $organic-primary-main;
-  padding: $spacing-md 0;
+  background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
+  height: 46px;
+  padding: 0;
   border-radius: $radius-pill;
   display: flex;
   align-items: center;
   justify-content: center;
   margin: $spacing-md $spacing-lg;
-  // shadow
-  box-shadow: 0 2px 8px rgba($organic-primary-main, 0.3);
+  box-shadow: 0 6px 14px rgba(240, 147, 131, 0.30);
 }
 
 .page-growth__add-btn--pressed {

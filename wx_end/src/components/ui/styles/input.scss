@@ -32,9 +32,11 @@
     display: flex;
     flex-direction: row;
     align-items: center;
+    min-height: 44px;
     background-color: $organic-bg-paper;
     border-radius: $radius-cozy;
-    border: 1px solid $organic-border-default;
+    border: 1px solid $organic-border-light;
+    box-shadow: 0 2px 8px rgba(61, 51, 48, 0.03);
 
     &--focused {
       border-color: $organic-border-strong;
@@ -54,14 +56,15 @@
 
   &__field {
     flex: 1;
-    padding: $spacing-md;
+    padding: 0 $spacing-md;
     font-size: $font-size-sm;
     color: $organic-text-primary;
     background: transparent;
     border: none;
     outline: none;
-    height: auto;
-    min-height: 44px;
+    height: 42px;
+    min-height: 42px;
+    line-height: 42px;
 
     &--with-left-icon {
       padding-left: 0;
@@ -80,6 +83,7 @@
 
   &__left-icon {
     padding-left: $spacing-md;
+    padding-right: 8px;
     display: flex;
     align-items: center;
     justify-content: center;

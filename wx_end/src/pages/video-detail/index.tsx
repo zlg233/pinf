@@ -61,10 +61,6 @@ export default function VideoDetailPage() {
     fetchDetail();
   }, [fetchDetail]);
 
-  const handleGoBack = () => {
-    Taro.navigateBack();
-  };
-
   const handleVideoError = (e: any) => {
     console.error('Video error:', e);
     setError('视频加载失败，请检查网络连接');
@@ -78,18 +74,6 @@ export default function VideoDetailPage() {
       <ScrollView className="page-video-detail__scroll" scrollY>
         <View className="page-video-detail__scroll-inner">
         <View className="page-video-detail__scroll-body">
-        {/* ════ 头部导航 ════ */}
-        <View className="page-video-detail__header">
-          <View
-            className="page-video-detail__back-btn"
-            onClick={handleGoBack}
-            hoverClass="page-video-detail__back-btn--pressed"
-          >
-            <Text className="page-video-detail__back-icon">{'‹'}</Text>
-            <Text className="page-video-detail__back-text">返回</Text>
-          </View>
-        </View>
-
         {blocked ? (
             /* ── 开关关闭：不请求播放地址、不渲染播放器 ── */
             <OrganicCard variant="soft" shadow={false} style={{ margin: '16px' }}>
