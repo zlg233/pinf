@@ -8,6 +8,8 @@ from flask import current_app
 TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token"
 FREE_PUBLISH_BATCHGET_URL = "https://api.weixin.qq.com/cgi-bin/freepublish/batchget"
 FREE_PUBLISH_GET_ARTICLE_URL = "https://api.weixin.qq.com/cgi-bin/freepublish/getarticle"
+MATERIAL_BATCHGET_URL = "https://api.weixin.qq.com/cgi-bin/material/batchget_material"
+MATERIAL_GET_URL = "https://api.weixin.qq.com/cgi-bin/material/get_material"
 
 _TOKEN_CACHE = {
     "access_token": "",
@@ -112,3 +114,19 @@ def get_article_by_id(article_id):
     if not article_id:
         raise WechatOfficialError("article_id 不能为空")
     return _post_wechat_json(FREE_PUBLISH_GET_ARTICLE_URL, {"article_id": article_id})
+
+
+def get_material_list(material_type="video", offset=0, count=20):
+    body = {
+        "type": (material_type or "video").strip(),
+        "offset": max(int(offset), 0),
+        "count": min(max(int(count), 1), 20),
+    }
+    return _post_wechat_json(MATERIAL_BATCHGET_URL, body)
+
+
+def get_material_detail(media_id):
+    media_id = (media_id or "").strip()
+    if not media_id:
+        raise WechatOfficialError("media_id 不能为空")
+    return _post_wechat_json(MATERIAL_GET_URL, {"media_id": media_id})

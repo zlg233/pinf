@@ -360,7 +360,7 @@ export default function QAPage() {
           <View className="page-qa__context-badge">
             <OrganicIcon name="sparkles" size={14} color="#D96B58" />
             <Text className="page-qa__subtitle">
-              {headerSubtitle} &middot; {userDisplayName}
+              {currentBaby ? `${headerSubtitle} · 已结合宝宝档案` : `${headerSubtitle} · ${userDisplayName}`}
             </Text>
           </View>
           <View

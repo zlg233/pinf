@@ -43,6 +43,8 @@ async function request<T = any>(url: string, options: {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
   data?: any;
   params?: any;
+  timeout?: number;
+  retries?: number;
 } = {}) {
   let fullUrl = `${API_BASE_URL}${url}`;
   if (options.params) {
@@ -66,6 +68,7 @@ async function request<T = any>(url: string, options: {
   } catch {}
 
   let retries = 0;
+  const maxRetries = options.retries ?? MAX_RETRIES;
 
   const doRequest = async (): Promise<{
     data: T;
@@ -80,10 +83,10 @@ async function request<T = any>(url: string, options: {
         method: options.method || 'GET',
         data: options.data,
         header: headers,
-        timeout: REQUEST_TIMEOUT,
+        timeout: options.timeout ?? REQUEST_TIMEOUT,
       });
     } catch (err: any) {
-      if (retries < MAX_RETRIES) {
+      if (retries < maxRetries) {
         retries++;
         const delay = Math.pow(2, retries) * 1000;
         await new Promise(resolve => setTimeout(resolve, delay));
@@ -135,7 +138,8 @@ async function request<T = any>(url: string, options: {
 
 export const api = {
   get: <T = any>(url: string, params?: any) => request<T>(url, { method: 'GET', params }),
-  post: <T = any>(url: string, data?: any) => request<T>(url, { method: 'POST', data }),
+  post: <T = any>(url: string, data?: any, config?: { timeout?: number; retries?: number }) =>
+    request<T>(url, { method: 'POST', data, ...config }),
   put: <T = any>(url: string, data?: any) => request<T>(url, { method: 'PUT', data }),
   delete: <T = any>(url: string, params?: any) => request<T>(url, { method: 'DELETE', params }),
   patch: <T = any>(url: string, data?: any) => request<T>(url, { method: 'PATCH', data }),

@@ -6,10 +6,18 @@ from datetime import datetime
 from models import db
 from models.content import Article
 from models.sync_state import SyncState
-from utils.wechat_official import WechatOfficialError, get_article_by_id, get_publication_records
+from models.video import Video
+from utils.wechat_official import (
+    WechatOfficialError,
+    get_article_by_id,
+    get_material_detail,
+    get_material_list,
+    get_publication_records,
+)
 from utils.article_normalizer import normalize_article_html
 
 WECHAT_SYNC_CURSOR_KEY = "wechat_sync.last_update_ts"
+WECHAT_VIDEO_SYNC_CURSOR_KEY = "wechat_sync.video_last_update_ts"
 logger = logging.getLogger(__name__)
 
 
@@ -284,3 +292,172 @@ def sync_wechat_articles(max_pages=10, count=20, retry=3, force_full=False):
     }
     logger.info("公众号同步完成: %s", result)
     return result
+
+
+def _parse_update_datetime(raw_ts):
+    try:
+        ts = int(raw_ts or 0)
+        if ts <= 0:
+            return None
+        return datetime.fromtimestamp(ts)
+    except (TypeError, ValueError, OSError):
+        return None
+
+
+def _upsert_video_from_material(item, detail):
+    media_id = (item.get("media_id") or "").strip()
+    if not media_id:
+        return "skipped", None, 0
+
+    update_time = int(item.get("update_time") or 0)
+    wechat_update_dt = _parse_update_datetime(update_time)
+    name = (item.get("name") or "").strip() or None
+    url = (item.get("url") or "").strip() or None
+
+    detail = detail if isinstance(detail, dict) else {}
+    title = (detail.get("title") or name or "").strip()
+    if not title:
+        return "skipped", None, update_time
+    description = (detail.get("description") or "").strip() or None
+    down_url = (detail.get("down_url") or "").strip() or None
+
+    video = Video.query.filter_by(media_id=media_id).first()
+    if video:
+        video.title = title
+        video.name = name or video.name
+        video.description = description if description is not None else video.description
+        video.down_url = down_url or video.down_url
+        video.url = url or video.url
+        video.wechat_update_time = wechat_update_dt or video.wechat_update_time
+        return "updated", video, update_time
+
+    video = Video(
+        media_id=media_id,
+        name=name,
+        url=url,
+        title=title,
+        description=description,
+        down_url=down_url,
+        wechat_update_time=wechat_update_dt,
+    )
+    db.session.add(video)
+    return "created", video, update_time
+
+
+def sync_wechat_videos(max_pages=10, count=20, retry=3, force_full=False):
+    """从微信公众号永久素材库（视频）同步视频到 videos 表。"""
+    max_pages = max(1, int(max_pages))
+    count = min(max(1, int(count)), 20)
+    retry = max(1, int(retry))
+
+    created = 0
+    updated = 0
+    skipped = 0
+    pages = 0
+    total_remote = 0
+    offset = 0
+    cursor_before = 0 if force_full else _read_state_int(WECHAT_VIDEO_SYNC_CURSOR_KEY, default=0)
+    cursor_after = cursor_before
+
+    try:
+        while pages < max_pages:
+            payload = _call_with_retry(
+                get_material_list,
+                material_type="video",
+                offset=offset,
+                count=count,
+                retry=retry,
+            )
+            pages += 1
+            total_remote = max(total_remote, int(payload.get("total_count") or 0))
+            items = payload.get("item") or []
+            if not items:
+                break
+
+            newer_count = 0
+            for item in items:
+                media_id = (item.get("media_id") or "").strip()
+                if not media_id:
+                    skipped += 1
+                    continue
+                detail = _call_with_retry(get_material_detail, media_id, retry=retry)
+                status, _, update_time = _upsert_video_from_material(item, detail)
+                if update_time > cursor_before:
+                    newer_count += 1
+                if update_time > cursor_after:
+                    cursor_after = update_time
+                if status == "created":
+                    created += 1
+                elif status == "updated":
+                    updated += 1
+                else:
+                    skipped += 1
+
+            db.session.commit()
+
+            item_count = int(payload.get("item_count") or len(items))
+            offset += item_count
+            if not force_full and cursor_before > 0 and newer_count == 0:
+                break
+            if item_count < count or offset >= total_remote:
+                break
+
+        if cursor_after > cursor_before:
+            _write_state_int(WECHAT_VIDEO_SYNC_CURSOR_KEY, cursor_after)
+            db.session.commit()
+    except WechatOfficialError:
+        db.session.rollback()
+        logger.exception("公众号视频同步失败（微信接口错误）")
+        raise
+    except Exception:
+        db.session.rollback()
+        logger.exception("公众号视频同步失败（系统错误）")
+        raise
+
+    return {
+        "created": created,
+        "updated": updated,
+        "skipped": skipped,
+        "pages": pages,
+        "countPerPage": count,
+        "remoteTotal": total_remote,
+        "processedOffset": offset,
+        "cursorBefore": cursor_before,
+        "cursorAfter": cursor_after,
+        "forceFull": bool(force_full),
+    }
+
+
+def sync_wechat_all(scope="all", max_pages=10, count=20, retry=3, force_full=False):
+    """统一同步公众号文章与视频；单边失败不阻断另一边，便于管理员查看明细。"""
+    normalized_scope = (scope or "all").strip().lower()
+    if normalized_scope not in ("all", "article", "video"):
+        normalized_scope = "all"
+
+    summary = {"scope": normalized_scope}
+
+    if normalized_scope in ("all", "article"):
+        try:
+            res = sync_wechat_articles(
+                max_pages=max_pages,
+                count=count,
+                retry=retry,
+                force_full=force_full,
+            )
+            summary["articles"] = {"ok": True, **res}
+        except (WechatOfficialError, Exception) as exc:  # noqa: BLE001
+            summary["articles"] = {"ok": False, "error": str(exc)}
+
+    if normalized_scope in ("all", "video"):
+        try:
+            res = sync_wechat_videos(
+                max_pages=max_pages,
+                count=count,
+                retry=retry,
+                force_full=force_full,
+            )
+            summary["videos"] = {"ok": True, **res}
+        except (WechatOfficialError, Exception) as exc:  # noqa: BLE001
+            summary["videos"] = {"ok": False, "error": str(exc)}
+
+    return summary

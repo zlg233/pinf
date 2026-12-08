@@ -12,8 +12,10 @@ from sqlalchemy import or_
 from models import db
 from models.content import Article
 from models.video import Video
+from routes.content import clear_content_cache
 from utils.auth import admin_required
 from utils.content_categories import CONTENT_CATEGORIES, normalize_category
+from utils.wechat_content_sync import sync_wechat_all
 
 admin_content_bp = Blueprint("admin_content", __name__)
 
@@ -118,6 +120,7 @@ def _update_category(model, item_id):
 
     item.category = category or None
     db.session.commit()
+    clear_content_cache()
     return jsonify({"status": "success", "data": item.to_dict()})
 
 
@@ -131,3 +134,54 @@ def update_article_category(current_user, article_id):
 @admin_required
 def update_video_category(current_user, video_id):
     return _update_category(Video, video_id)
+
+
+def _format_sync_message(summary):
+    parts = []
+    errors = []
+    articles = summary.get("articles")
+    if isinstance(articles, dict):
+        if articles.get("ok"):
+            parts.append(f"文章新增 {articles.get('created', 0)}、更新 {articles.get('updated', 0)}")
+        elif articles.get("error"):
+            errors.append(f"文章同步失败：{articles['error']}")
+
+    videos = summary.get("videos")
+    if isinstance(videos, dict):
+        if videos.get("ok"):
+            parts.append(f"视频新增 {videos.get('created', 0)}、更新 {videos.get('updated', 0)}")
+        elif videos.get("error"):
+            errors.append(f"视频同步失败：{videos['error']}")
+
+    if parts and not errors:
+        return "同步完成：" + "；".join(parts)
+    if parts and errors:
+        return "部分同步完成：" + "；".join(parts) + "（" + "；".join(errors) + "）"
+    return "；".join(errors) or "公众号同步失败"
+
+
+@admin_content_bp.route("/admin/content/sync", methods=["POST"])
+@admin_required
+def trigger_wechat_sync(current_user):
+    """管理员手动触发微信公众号文章与视频同步，并清空课堂列表缓存。"""
+    data = request.get_json(silent=True) or {}
+    scope = (data.get("scope") or "all").strip().lower()
+    if scope not in ("all", "article", "video"):
+        return jsonify({"status": "error", "message": "scope 仅支持 all / article / video"}), 400
+
+    force_full = bool(data.get("force_full", False))
+    try:
+        max_pages = max(1, min(int(data.get("max_pages", 10)), 20))
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "message": "max_pages 必须为正整数"}), 400
+
+    summary = sync_wechat_all(scope=scope, max_pages=max_pages, force_full=force_full)
+    results = [v for k, v in summary.items() if k in ("articles", "videos") and isinstance(v, dict)]
+    any_ok = any(item.get("ok") for item in results)
+    message = _format_sync_message(summary)
+
+    if any_ok:
+        clear_content_cache()
+        return jsonify({"status": "success", "message": message, "data": summary})
+
+    return jsonify({"status": "error", "message": message, "data": summary}), 400

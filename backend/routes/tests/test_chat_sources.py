@@ -185,3 +185,106 @@ def test_引用来源持久化并在历史记录中返回(app, client, monkeypat
     ai_messages = [m for m in messages if m["role"] == "ai"]
     assert len(ai_messages) == 1
     assert ai_messages[0]["sources"] == expected
+
+
+def test_传babyId时将宝宝健康画像注入n8n上下文且不污染聊天记录(app, client, monkeypatch):
+    from datetime import date, datetime
+    from models.baby import Baby
+    from models.care_plan import BabyCareProfile
+    from models.growth import GrowthRecord
+
+    _register(app)
+    captured = {}
+
+    def _capture_n8n(payload):
+        captured["payload"] = payload
+        return {"answer": "结合宝宝当前 3.4 kg 体重与矫正月龄，建议继续观察喂养量。"}, None
+
+    monkeypatch.setattr(chat_module, "send_to_n8n", _capture_n8n)
+    monkeypatch.setattr(
+        utils.rag,
+        "get_rag_service",
+        lambda *a, **k: FakeRag(
+            [{"id": "c1", "content": "早产儿每周增重目标。", "meta": {"title": "喂养指南"}, "score": 0.9}]
+        ),
+    )
+
+    user_id = _make_user(app)
+    with app.app_context():
+        baby = Baby(
+            user_id=user_id,
+            name="小豆包",
+            gender="男",
+            birthday=date(2026, 8, 1),
+            due_date=date(2026, 9, 15),
+            gestational_weeks=33,
+        )
+        db.session.add(baby)
+        db.session.flush()
+        db.session.add(
+            BabyCareProfile(
+                baby_id=baby.id,
+                birth_weight_g=1850,
+                feeding_mode="fortified_breast_milk",
+                fortification_plan="hmf_full",
+                complications=["bpd"],
+            )
+        )
+        db.session.add(
+            GrowthRecord(
+                baby_id=baby.id,
+                metric="weight",
+                value=3.4,
+                unit="kg",
+                recorded_at=datetime(2026, 12, 1, 9, 0, 0),
+            )
+        )
+        db.session.commit()
+        baby_id = baby.id
+
+    resp = client.post(
+        "/api/chat/send",
+        json={"content": "宝宝最近体重增长慢怎么办？", "babyId": baby_id},
+        headers=_headers(app, user_id),
+    )
+
+    assert resp.status_code == 200
+    sent_msg = captured["payload"]["message"]
+    assert "当前宝宝个体健康档案" in sent_msg
+    assert "小豆包" in sent_msg
+    assert "33" in sent_msg
+    assert "3.4" in sent_msg
+    assert "宝宝最近体重增长慢怎么办？" in sent_msg
+    # 聊天记录表仅保留用户原话，不写入画像或知识库文本
+    assert resp.get_json()["data"]["userMessage"]["content"] == "宝宝最近体重增长慢怎么办？"
+
+
+def test_宝宝健康画像读取异常时降级不影响问答(app, client, monkeypatch):
+    from datetime import date
+    from models.baby import Baby
+    import utils.care_plan_service as cps
+
+    _register(app)
+    captured = {}
+    monkeypatch.setattr(
+        chat_module,
+        "send_to_n8n",
+        lambda payload: (captured.setdefault("payload", payload) and {"answer": "好的"}, None),
+    )
+    monkeypatch.setattr(utils.rag, "get_rag_service", lambda *a, **k: FakeRag([]))
+    monkeypatch.setattr(cps, "get_baby_health_summary", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+
+    user_id = _make_user(app)
+    with app.app_context():
+        baby = Baby(user_id=user_id, name="小豆包", birthday=date(2026, 8, 1))
+        db.session.add(baby)
+        db.session.commit()
+        baby_id = baby.id
+
+    resp = client.post(
+        "/api/chat/send",
+        json={"content": "喝奶吐奶正常吗", "babyId": baby_id},
+        headers=_headers(app, user_id),
+    )
+    assert resp.status_code == 200
+    assert "喝奶吐奶正常吗" in captured["payload"]["message"]
