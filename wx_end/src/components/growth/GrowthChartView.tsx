@@ -278,7 +278,7 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
   // ── 渲染 ──
 
   return (
-    <ScrollView className="growth-chart" scrollY>
+    <View className="growth-chart">
       {/* ════ Header ════ */}
       <View className="growth-chart__header">
         <Text className="growth-chart__title">成长曲线</Text>
@@ -593,7 +593,7 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
                 className="growth-chart__zoom-btn"
                 onClick={() => setFullscreenVisible(false)}
               >
-                <Text>\u2716</Text>
+                <Text>✕</Text>
               </View>
             </View>
           </View>
@@ -615,7 +615,7 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
           </View>
         </View>
       )}
-    </ScrollView>
+    </View>
   );
 };
 

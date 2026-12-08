@@ -1,3 +1,4 @@
+import json
 import time
 import logging
 
@@ -33,6 +34,14 @@ def _get_required_config():
     return app_id, app_secret, timeout
 
 
+def _parse_wechat_json(response):
+    """强制按 UTF-8 解析微信 JSON 响应，避免 text/plain 缺 charset 时被 requests 当成 ISO-8859-1 产生乱码。"""
+    raw = getattr(response, "content", None)
+    if isinstance(raw, (bytes, bytearray)) and raw:
+        return json.loads(raw.decode("utf-8"))
+    return response.json()
+
+
 def get_access_token(force_refresh=False):
     app_id, app_secret, timeout = _get_required_config()
 
@@ -53,10 +62,10 @@ def get_access_token(force_refresh=False):
     }
     try:
         response = requests.post(STABLE_TOKEN_URL, json=body, timeout=timeout)
-        payload = response.json()
+        payload = _parse_wechat_json(response)
     except requests.RequestException as exc:
         raise WechatOfficialError(f"获取 access_token 网络失败: {exc}") from exc
-    except ValueError as exc:
+    except (ValueError, UnicodeDecodeError) as exc:
         raise WechatOfficialError("获取 access_token 响应解析失败") from exc
 
     if payload.get("errcode"):
@@ -83,10 +92,10 @@ def _post_wechat_json(url, body, access_token=None):
     logger.info("调用微信接口: %s", url)
     try:
         response = requests.post(url, params=query, json=body, timeout=timeout)
-        payload = response.json()
+        payload = _parse_wechat_json(response)
     except requests.RequestException as exc:
         raise WechatOfficialError(f"调用微信接口网络失败: {exc}") from exc
-    except ValueError as exc:
+    except (ValueError, UnicodeDecodeError) as exc:
         raise WechatOfficialError("微信接口响应解析失败") from exc
 
     if payload.get("errcode"):

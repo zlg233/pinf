@@ -264,3 +264,28 @@ class TestWechatStableTokenAndDraftMirror:
             assert res["deleted"] == 1
             assert Video.query.filter_by(media_id="vid_keep").first() is not None
             assert Video.query.filter_by(media_id="vid_gone").first() is None
+
+    def test_post_wechat_json_decodes_utf8_even_when_header_lacks_charset(self, app, monkeypatch):
+        import json as _json
+        import requests
+        import utils.wechat_official as wo
+
+        resp = requests.Response()
+        resp.status_code = 200
+        # 模拟微信 draft/batchget 与 material 接口返回 text/plain 且不带 charset，
+        # requests.adapters 会将 encoding 设为 ISO-8859-1，导致 response.json() 把中文全解成乱码
+        resp.headers["Content-Type"] = "text/plain"
+        resp.encoding = "ISO-8859-1"
+        resp._content = _json.dumps(
+            {"errcode": 0, "item": [{"title": "母乳的储存、解冻与强化指南"}]},
+            ensure_ascii=False,
+        ).encode("utf-8")
+
+        monkeypatch.setattr(wo, "get_access_token", lambda force_refresh=False: "tok")
+        monkeypatch.setattr(wo.requests, "post", lambda *a, **k: resp)
+
+        with app.app_context():
+            app.config["WECHAT_APP_ID"] = "wx_id"
+            app.config["WECHAT_APP_SECRET"] = "wx_secret"
+            data = wo._post_wechat_json("https://api.weixin.qq.com/cgi-bin/draft/batchget", {})
+            assert data["item"][0]["title"] == "母乳的储存、解冻与强化指南"
