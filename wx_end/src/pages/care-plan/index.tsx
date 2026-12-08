@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, Input as TaroInput, Picker } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { OrganicCard, OrganicCardHeader } from '@/components/ui/OrganicCard';
 import { OrganicButton, OrganicChipButton } from '@/components/ui/OrganicButton';
+import { OrganicIcon, type OrganicIconName } from '@/components/ui/OrganicIcon';
 import { Modal } from '@/components/ui/Modal';
 import {
   generateBabyCarePlan,
@@ -16,6 +17,7 @@ import {
   formatNutritionRiskLabel,
   getRiskBadgeMeta,
   getStageCapabilityOption,
+  splitCarePlanPoints,
 } from '@/domain/carePlan/presenter';
 import { useBabyStore } from '@/store/babyStore';
 import { notify } from '@/utils/feedback';
@@ -55,14 +57,16 @@ const COMPLICATION_OPTIONS: Array<{ value: string; label: string }> = [
 
 const FOCUS_META: Array<{
   key: keyof CarePlanWeeklyFocus;
-  icon: string;
+  icon: OrganicIconName;
+  iconColor: string;
+  iconBg: string;
   title: string;
 }> = [
-  { key: 'feedingObservation', icon: '🍼', title: '喂养观察' },
-  { key: 'growthMonitoring', icon: '📏', title: '生长监测' },
-  { key: 'homeCareTasks', icon: '🏡', title: '家庭照护重点' },
-  { key: 'riskObservation', icon: '🩺', title: '风险观察' },
-  { key: 'followUpAdvice', icon: '📅', title: '随访与疫苗建议' },
+  { key: 'feedingObservation', icon: 'heart', iconColor: '#D96B58', iconBg: '#FFF1EE', title: '喂养观察' },
+  { key: 'growthMonitoring', icon: 'trend', iconColor: '#D48A47', iconBg: '#FFF6EB', title: '生长监测' },
+  { key: 'homeCareTasks', icon: 'sprout', iconColor: '#4B9B6E', iconBg: '#EFF9F3', title: '家庭照护重点' },
+  { key: 'riskObservation', icon: 'shield', iconColor: '#4B89A6', iconBg: '#EEF7FB', title: '风险观察' },
+  { key: 'followUpAdvice', icon: 'calendar', iconColor: '#8B6BB8', iconBg: '#F6F2FC', title: '随访与疫苗建议' },
 ];
 
 const COLUMN_META: Array<{
@@ -81,8 +85,27 @@ export default function CarePlanPage() {
   const { currentBaby, initialize } = useBabyStore();
   const [state, setState] = useState<CurrentCarePlanData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [backgroundUpdating, setBackgroundUpdating] = useState(false);
+  const [toastBubble, setToastBubble] = useState<{
+    text: string;
+    tone: 'success' | 'danger' | 'info';
+  } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('daily');
+
+  const showBubble = useCallback((text: string, tone: 'success' | 'danger' | 'info' = 'success') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastBubble({ text, tone });
+    toastTimerRef.current = setTimeout(() => {
+      setToastBubble(null);
+    }, 4500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Modals
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -159,14 +182,16 @@ export default function CarePlanPage() {
   };
 
   const handleSaveProfileAndRegenerate = async () => {
-    if (!currentBaby?.id) return;
-    setSaving(true);
+    if (!currentBaby?.id || backgroundUpdating) return;
+    // 立即关闭弹窗，转入后台静默保存并更新计划
+    setShowProfileModal(false);
+    setBackgroundUpdating(true);
     try {
       const capabilities: Record<string, boolean> = {};
       if (capabilityOption) {
         capabilities[capabilityOption.key] = capabilityMet;
       }
-      await saveBabyCareProfile(currentBaby.id, {
+      const savedProfile = await saveBabyCareProfile(currentBaby.id, {
         birthWeightG: birthWeightG.trim() ? Number(birthWeightG.trim()) : null,
         dischargeDate: dischargeDate || null,
         feedingMode,
@@ -174,20 +199,33 @@ export default function CarePlanPage() {
         complications,
         capabilities,
       });
-      await generateBabyCarePlan(currentBaby.id, { checkin: {} });
-      setShowProfileModal(false);
-      notify('护理档案已保存并更新专属计划');
-      await loadPlan();
+      const generated = await generateBabyCarePlan(currentBaby.id, { checkin: {} });
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              hasProfile: true,
+              profile: savedProfile.profile,
+              age: savedProfile.age,
+              plan: generated.plan,
+              taskProgress: generated.taskProgress,
+              isReviewOverdue: false,
+            }
+          : prev
+      );
+      showBubble('护理档案已保存，专属计划已更新', 'success');
     } catch {
-      notify('保存失败，请检查填写内容');
+      showBubble('后台更新失败，请稍后重试', 'danger');
     } finally {
-      setSaving(false);
+      setBackgroundUpdating(false);
     }
   };
 
   const handleGenerateFromCheckin = async () => {
-    if (!currentBaby?.id) return;
-    setSaving(true);
+    if (!currentBaby?.id || backgroundUpdating) return;
+    // 立即关闭问卷弹窗，后台静默生成，避免长时间阻塞等待
+    setShowCheckinModal(false);
+    setBackgroundUpdating(true);
     try {
       const checkin: CarePlanCheckinInput = {
         feedingDurationMinutes:
@@ -220,16 +258,20 @@ export default function CarePlanPage() {
             }
           : prev
       );
-      setShowCheckinModal(false);
-      notify(
-        generated.plan.riskLevel === 'red'
-          ? '检测到红色预警，请立即查看就医指引'
-          : '已根据宝宝最新近况生成个性化计划'
-      );
+      if (generated.plan.riskLevel === 'red') {
+        showBubble('检测到红色预警，请立即查看就医指引', 'danger');
+      } else {
+        showBubble(
+          generated.plan.aiGenerated
+            ? 'AI 个性化护理计划已更新完成'
+            : '本周护理计划已根据近况更新',
+          'success'
+        );
+      }
     } catch {
-      notify('生成计划失败，请稍后重试');
+      showBubble('计划更新失败，请稍后重试', 'danger');
     } finally {
-      setSaving(false);
+      setBackgroundUpdating(false);
     }
   };
 
@@ -276,6 +318,43 @@ export default function CarePlanPage() {
 
   return (
     <OrganicBackground variant={plan?.riskLevel === 'red' ? 'sunset' : 'morning'}>
+      {/* ── 后台静默更新 / 完成小气泡提醒 ── */}
+      {(backgroundUpdating || toastBubble) && (
+        <View
+          className={`care-plan__floating-bubble${
+            toastBubble?.tone === 'danger'
+              ? ' care-plan__floating-bubble--danger'
+              : backgroundUpdating
+                ? ' care-plan__floating-bubble--updating'
+                : ' care-plan__floating-bubble--success'
+          }`}
+          onClick={() => !backgroundUpdating && setToastBubble(null)}
+        >
+          {backgroundUpdating ? (
+            <>
+              <View className="care-plan__bubble-spinner" />
+              <Text className="care-plan__floating-bubble-text">
+                正在后台更新 AI 护理计划，可先浏览页面...
+              </Text>
+            </>
+          ) : (
+            <>
+              <OrganicIcon
+                name="sparkles"
+                size={14}
+                color={toastBubble?.tone === 'danger' ? '#C0392B' : '#FFFFFF'}
+              />
+              <Text
+                className={`care-plan__floating-bubble-text${
+                  toastBubble?.tone === 'danger' ? ' care-plan__floating-bubble-text--danger' : ''
+                }`}
+              >
+                {toastBubble?.text}
+              </Text>
+            </>
+          )}
+        </View>
+      )}
       <ScrollView scrollY className="care-plan__scroll">
         <View className="care-plan__inner">
           {loading || !content ? (
@@ -365,15 +444,20 @@ export default function CarePlanPage() {
                 </View>
 
                 <View className="care-plan__hero-actions" style={{ marginTop: '14px' }}>
-                  <View className="care-plan__hero-btn" onClick={() => setShowProfileModal(true)}>
+                  <View
+                    className={`care-plan__hero-btn${backgroundUpdating ? ' care-plan__hero-btn--disabled' : ''}`}
+                    onClick={() => !backgroundUpdating && setShowProfileModal(true)}
+                  >
                     <Text className="care-plan__hero-btn-text">护理建档</Text>
                   </View>
                   <View
-                    className="care-plan__hero-btn care-plan__hero-btn--primary"
-                    onClick={() => setShowCheckinModal(true)}
+                    className={`care-plan__hero-btn care-plan__hero-btn--primary${
+                      backgroundUpdating ? ' care-plan__hero-btn--disabled' : ''
+                    }`}
+                    onClick={() => !backgroundUpdating && setShowCheckinModal(true)}
                   >
                     <Text className="care-plan__hero-btn-text care-plan__hero-btn-text--primary">
-                      近况自查 · 更新计划
+                      {backgroundUpdating ? '后台更新中...' : '近况自查 · 更新计划'}
                     </Text>
                   </View>
                 </View>
@@ -441,19 +525,40 @@ export default function CarePlanPage() {
                 </View>
               )}
 
-              {/* ── 本周 5 大个性化重点 ── */}
+              {/* ── 本周 5 大个性化重点（分卡片 + 分点易读排版） ── */}
               <Text className="care-plan__section-title">本周个性化照护重点</Text>
-              <OrganicCard shadow style={{ marginBottom: '16px' }}>
-                {FOCUS_META.map((item) => (
-                  <View key={item.key} className="care-plan__focus-item">
-                    <View className="care-plan__focus-header">
-                      <Text className="care-plan__focus-icon">{item.icon}</Text>
-                      <Text className="care-plan__focus-title">{item.title}</Text>
-                    </View>
-                    <Text className="care-plan__focus-body">{content.weeklyFocus[item.key]}</Text>
-                  </View>
-                ))}
-              </OrganicCard>
+              <View className="care-plan__focus-list">
+                {FOCUS_META.map((item) => {
+                  const points = splitCarePlanPoints(content.weeklyFocus[item.key]);
+                  return (
+                    <OrganicCard key={item.key} shadow>
+                      <View className="care-plan__focus-header">
+                        <View
+                          className="care-plan__focus-icon-wrap"
+                          style={{ backgroundColor: item.iconBg }}
+                        >
+                          <OrganicIcon name={item.icon} size={16} color={item.iconColor} />
+                        </View>
+                        <Text className="care-plan__focus-title">{item.title}</Text>
+                      </View>
+                      <View className="care-plan__point-list">
+                        {points.map((point, idx) => (
+                          <View key={idx} className="care-plan__point-row">
+                            <View className="care-plan__point-dot" />
+                            <Text
+                              className={`care-plan__point-text${
+                                idx === 0 ? ' care-plan__point-text--lead' : ''
+                              }`}
+                            >
+                              {point}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    </OrganicCard>
+                  );
+                })}
+              </View>
 
               {/* ── 每日 / 每周打卡清单 & 阶段 6 栏标准（非红色熔断期开放） ── */}
               {!content.pauseRoutinePlan && (
@@ -481,16 +586,33 @@ export default function CarePlanPage() {
                       <View>
                         {COLUMN_META.map((col) => (
                           <View key={col.key} className="care-plan__focus-item">
-                            <Text className="care-plan__focus-title">{col.title}</Text>
-                            <Text className="care-plan__focus-body">{content.stageColumns[col.key]}</Text>
+                            <Text className="care-plan__col-title">{col.title}</Text>
+                            <View className="care-plan__point-list">
+                              {splitCarePlanPoints(content.stageColumns[col.key]).map((point, idx) => (
+                                <View key={idx} className="care-plan__point-row">
+                                  <View className="care-plan__point-dot" />
+                                  <Text className="care-plan__point-text">{point}</Text>
+                                </View>
+                              ))}
+                            </View>
                           </View>
                         ))}
                         <View className="care-plan__focus-item">
-                          <Text className="care-plan__focus-title">7. 阶段睡眠作息参考</Text>
-                          <Text className="care-plan__focus-body">
-                            24小时总睡眠：{content.sleepReference.totalHours}；夜间：{content.sleepReference.nightHours}；
-                            白天小睡：{content.sleepReference.naps}。{content.sleepReference.note}
-                          </Text>
+                          <Text className="care-plan__col-title">7. 阶段睡眠作息参考</Text>
+                          <View className="care-plan__point-list">
+                            <View className="care-plan__point-row">
+                              <View className="care-plan__point-dot" />
+                              <Text className="care-plan__point-text">
+                                24小时总睡眠：{content.sleepReference.totalHours}（夜间 {content.sleepReference.nightHours}，白天小睡 {content.sleepReference.naps}）
+                              </Text>
+                            </View>
+                            {content.sleepReference.note && (
+                              <View className="care-plan__point-row">
+                                <View className="care-plan__point-dot" />
+                                <Text className="care-plan__point-text">{content.sleepReference.note}</Text>
+                              </View>
+                            )}
+                          </View>
                         </View>
                       </View>
                     ) : (
@@ -664,8 +786,8 @@ export default function CarePlanPage() {
 
           <View className="care-plan__modal-footer">
             <OrganicButton
-              title="保存档案并更新计划"
-              loading={saving}
+              title="保存档案并后台更新"
+              disabled={backgroundUpdating}
               onPress={handleSaveProfileAndRegenerate}
             />
           </View>
@@ -807,8 +929,8 @@ export default function CarePlanPage() {
 
           <View className="care-plan__modal-footer">
             <OrganicButton
-              title="重新生成本周个性化计划"
-              loading={saving}
+              title="提交并后台更新计划"
+              disabled={backgroundUpdating}
               onPress={handleGenerateFromCheckin}
             />
           </View>

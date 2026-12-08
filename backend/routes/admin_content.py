@@ -142,14 +142,16 @@ def _format_sync_message(summary):
     articles = summary.get("articles")
     if isinstance(articles, dict):
         if articles.get("ok"):
-            parts.append(f"文章新增 {articles.get('created', 0)}、更新 {articles.get('updated', 0)}")
+            del_part = f"、下架 {articles['deleted']}" if articles.get("deleted") else ""
+            parts.append(f"文章新增 {articles.get('created', 0)}、更新 {articles.get('updated', 0)}{del_part}")
         elif articles.get("error"):
             errors.append(f"文章同步失败：{articles['error']}")
 
     videos = summary.get("videos")
     if isinstance(videos, dict):
         if videos.get("ok"):
-            parts.append(f"视频新增 {videos.get('created', 0)}、更新 {videos.get('updated', 0)}")
+            del_part = f"、下架 {videos['deleted']}" if videos.get("deleted") else ""
+            parts.append(f"视频新增 {videos.get('created', 0)}、更新 {videos.get('updated', 0)}{del_part}")
         elif videos.get("error"):
             errors.append(f"视频同步失败：{videos['error']}")
 
@@ -169,7 +171,7 @@ def trigger_wechat_sync(current_user):
     if scope not in ("all", "article", "video"):
         return jsonify({"status": "error", "message": "scope 仅支持 all / article / video"}), 400
 
-    force_full = bool(data.get("force_full", False))
+    force_full = bool(data.get("force_full", True))
     try:
         max_pages = max(1, min(int(data.get("max_pages", 10)), 20))
     except (TypeError, ValueError):

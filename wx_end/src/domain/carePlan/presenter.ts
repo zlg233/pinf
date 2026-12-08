@@ -77,3 +77,70 @@ export function getStageCapabilityOption(effectiveMonths: number): StageCapabili
   }
   return null;
 }
+
+/**
+ * 将长段护理指导文本整理为易扫读的要点列表：
+ * 1. 若已含换行，按行切分并去除常见序号/项目符号；
+ * 2. 若是无换行的长段落，按中文句号/分号（跳过括号内部）智能分点，并合并过短碎片。
+ */
+export function splitCarePlanPoints(raw?: string | null): string[] {
+  if (!raw) return [];
+  const cleaned = raw.replace(/\*\*/g, '').replace(/\r\n/g, '\n').trim();
+  if (!cleaned) return [];
+
+  const stripPrefix = (line: string) =>
+    line
+      .trim()
+      .replace(/^(?:\d+[.、)）]\s*|[-•·▪▸]\s*)/, '')
+      .trim();
+
+  const rawLines = cleaned
+    .split('\n')
+    .map(stripPrefix)
+    .filter(Boolean);
+
+  if (rawLines.length > 1) {
+    return rawLines;
+  }
+
+  const single = rawLines[0];
+  if (single.length <= 55) {
+    return [single];
+  }
+
+  const segments: string[] = [];
+  let buf = '';
+  let depth = 0;
+  for (let i = 0; i < single.length; i++) {
+    const ch = single[i];
+    if (ch === '（' || ch === '(') depth++;
+    else if ((ch === '）' || ch === ')') && depth > 0) depth--;
+
+    buf += ch;
+    if (depth === 0 && (ch === '。' || ch === '；' || ch === '！')) {
+      const trimmed = buf.trim();
+      if (trimmed) segments.push(trimmed);
+      buf = '';
+    }
+  }
+  if (buf.trim()) {
+    segments.push(buf.trim());
+  }
+
+  if (segments.length <= 1) {
+    return [single];
+  }
+
+  const merged: string[] = [];
+  for (const seg of segments) {
+    if (merged.length > 0 && merged[merged.length - 1].length < 18) {
+      merged[merged.length - 1] += seg;
+    } else if (merged.length > 0 && seg.length < 14) {
+      merged[merged.length - 1] += seg;
+    } else {
+      merged.push(seg);
+    }
+  }
+
+  return merged;
+}
