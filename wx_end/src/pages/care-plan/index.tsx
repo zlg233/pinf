@@ -4,7 +4,7 @@ import Taro, { useDidShow } from '@tarojs/taro';
 
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { OrganicCard, OrganicCardHeader } from '@/components/ui/OrganicCard';
-import { OrganicButton, OrganicChipButton } from '@/components/ui/OrganicButton';
+import { OrganicButton } from '@/components/ui/OrganicButton';
 import { OrganicIcon, type OrganicIconName } from '@/components/ui/OrganicIcon';
 import { Modal } from '@/components/ui/Modal';
 import {
@@ -15,9 +15,11 @@ import {
 } from '@/services/api/carePlan';
 import {
   formatNutritionRiskLabel,
+  getCarePlanTabs,
   getRiskBadgeMeta,
   getStageCapabilityOption,
   splitCarePlanPoints,
+  type CarePlanTabKey,
 } from '@/domain/carePlan/presenter';
 import { useBabyStore } from '@/store/babyStore';
 import { notify } from '@/utils/feedback';
@@ -32,8 +34,6 @@ import type {
 } from '@/types/carePlan';
 
 import './index.scss';
-
-type ActiveTab = 'daily' | 'weekly' | 'columns';
 
 const FEEDING_MODES: Array<{ value: FeedingMode; label: string }> = [
   { value: 'breast_milk', label: '纯母乳' },
@@ -89,17 +89,25 @@ export default function CarePlanPage() {
   const [toastBubble, setToastBubble] = useState<{
     text: string;
     tone: 'success' | 'danger' | 'info';
+    targetTab?: CarePlanTabKey;
   } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('daily');
+  const [activeTab, setActiveTab] = useState<CarePlanTabKey>('daily');
 
-  const showBubble = useCallback((text: string, tone: 'success' | 'danger' | 'info' = 'success') => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToastBubble({ text, tone });
-    toastTimerRef.current = setTimeout(() => {
-      setToastBubble(null);
-    }, 4500);
-  }, []);
+  const showBubble = useCallback(
+    (
+      text: string,
+      tone: 'success' | 'danger' | 'info' = 'success',
+      targetTab?: CarePlanTabKey
+    ) => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      setToastBubble({ text, tone, targetTab });
+      toastTimerRef.current = setTimeout(() => {
+        setToastBubble(null);
+      }, 4500);
+    },
+    []
+  );
 
   useEffect(() => {
     return () => {
@@ -213,7 +221,7 @@ export default function CarePlanPage() {
             }
           : prev
       );
-      showBubble('护理档案已保存，专属计划已更新', 'success');
+      showBubble('护理档案已保存 · 点击查看本周重点 ›', 'success', 'focus');
     } catch {
       showBubble('后台更新失败，请稍后重试', 'danger');
     } finally {
@@ -263,9 +271,10 @@ export default function CarePlanPage() {
       } else {
         showBubble(
           generated.plan.aiGenerated
-            ? 'AI 个性化护理计划已更新完成'
-            : '本周护理计划已根据近况更新',
-          'success'
+            ? 'AI 计划已更新 · 点击查看本周重点 ›'
+            : '本周计划已更新 · 点击查看本周重点 ›',
+          'success',
+          'focus'
         );
       }
     } catch {
@@ -328,7 +337,13 @@ export default function CarePlanPage() {
                 ? ' care-plan__floating-bubble--updating'
                 : ' care-plan__floating-bubble--success'
           }`}
-          onClick={() => !backgroundUpdating && setToastBubble(null)}
+          onClick={() => {
+            if (backgroundUpdating) return;
+            if (toastBubble?.targetTab) {
+              setActiveTab(toastBubble.targetTab);
+            }
+            setToastBubble(null);
+          }}
         >
           {backgroundUpdating ? (
             <>
@@ -382,7 +397,7 @@ export default function CarePlanPage() {
               )}
 
               {/* ── 顶部宝宝阶段总览卡 ── */}
-              <OrganicCard shadow style={{ marginBottom: '16px' }}>
+              <OrganicCard shadow style={{ marginBottom: '12px' }}>
                 <View className="care-plan__hero-top">
                   <View className="care-plan__hero-title-wrap">
                     <Text className="care-plan__hero-name">{currentBaby.name} 的专属护理计划</Text>
@@ -525,130 +540,172 @@ export default function CarePlanPage() {
                 </View>
               )}
 
-              {/* ── 本周 5 大个性化重点（分卡片 + 分点易读排版） ── */}
-              <Text className="care-plan__section-title">本周个性化照护重点</Text>
-              <View className="care-plan__focus-list">
-                {FOCUS_META.map((item) => {
-                  const points = splitCarePlanPoints(content.weeklyFocus[item.key]);
-                  return (
-                    <OrganicCard key={item.key} shadow>
-                      <View className="care-plan__focus-header">
-                        <View
-                          className="care-plan__focus-icon-wrap"
-                          style={{ backgroundColor: item.iconBg }}
-                        >
-                          <OrganicIcon name={item.icon} size={16} color={item.iconColor} />
-                        </View>
-                        <Text className="care-plan__focus-title">{item.title}</Text>
-                      </View>
-                      <View className="care-plan__point-list">
-                        {points.map((point, idx) => (
-                          <View key={idx} className="care-plan__point-row">
-                            <View className="care-plan__point-dot" />
-                            <Text
-                              className={`care-plan__point-text${
-                                idx === 0 ? ' care-plan__point-text--lead' : ''
-                              }`}
-                            >
-                              {point}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
-                    </OrganicCard>
-                  );
-                })}
-              </View>
-
-              {/* ── 每日 / 每周打卡清单 & 阶段 6 栏标准（非红色熔断期开放） ── */}
-              {!content.pauseRoutinePlan && (
+              {/* ── 主功能分区：非红色熔断期默认首屏 4-Tab 直达今日打卡；红色熔断期直接展示本周重点 ── */}
+              {content.pauseRoutinePlan ? (
                 <>
-                  <View className="care-plan__tabs">
-                    <OrganicChipButton
-                      label={`今日打卡 (${progress?.dailyCompletedCount || 0}/${progress?.dailyTotalCount || 0})`}
-                      active={activeTab === 'daily'}
-                      onPress={() => setActiveTab('daily')}
-                    />
-                    <OrganicChipButton
-                      label={`本周任务 (${progress?.weeklyCompletedCount || 0}/${progress?.weeklyTotalCount || 0})`}
-                      active={activeTab === 'weekly'}
-                      onPress={() => setActiveTab('weekly')}
-                    />
-                    <OrganicChipButton
-                      label="阶段标准详情"
-                      active={activeTab === 'columns'}
-                      onPress={() => setActiveTab('columns')}
-                    />
+                  <Text className="care-plan__section-title">本周个性化照护重点</Text>
+                  <View className="care-plan__focus-list">
+                    {FOCUS_META.map((item) => {
+                      const points = splitCarePlanPoints(content.weeklyFocus[item.key]);
+                      return (
+                        <OrganicCard key={item.key} shadow>
+                          <View className="care-plan__focus-header">
+                            <View
+                              className="care-plan__focus-icon-wrap"
+                              style={{ backgroundColor: item.iconBg }}
+                            >
+                              <OrganicIcon name={item.icon} size={16} color={item.iconColor} />
+                            </View>
+                            <Text className="care-plan__focus-title">{item.title}</Text>
+                          </View>
+                          <View className="care-plan__point-list">
+                            {points.map((point, idx) => (
+                              <View key={idx} className="care-plan__point-row">
+                                <View className="care-plan__point-dot" />
+                                <Text
+                                  className={`care-plan__point-text${
+                                    idx === 0 ? ' care-plan__point-text--lead' : ''
+                                  }`}
+                                >
+                                  {point}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        </OrganicCard>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View className="care-plan__segmented">
+                    {getCarePlanTabs(progress, Boolean(plan?.aiGenerated)).map((tab) => {
+                      const isActive = activeTab === tab.key;
+                      return (
+                        <View
+                          key={tab.key}
+                          className={`care-plan__seg-item${isActive ? ' care-plan__seg-item--active' : ''}`}
+                          onClick={() => setActiveTab(tab.key)}
+                        >
+                          <Text
+                            className={`care-plan__seg-label${isActive ? ' care-plan__seg-label--active' : ''}`}
+                          >
+                            {tab.label}
+                          </Text>
+                          <Text
+                            className={`care-plan__seg-badge${isActive ? ' care-plan__seg-badge--active' : ''}`}
+                          >
+                            {tab.badge}
+                          </Text>
+                        </View>
+                      );
+                    })}
                   </View>
 
-                  <OrganicCard shadow>
-                    {activeTab === 'columns' ? (
-                      <View>
-                        {COLUMN_META.map((col) => (
-                          <View key={col.key} className="care-plan__focus-item">
-                            <Text className="care-plan__col-title">{col.title}</Text>
+                  {activeTab === 'focus' ? (
+                    <View className="care-plan__focus-list">
+                      {FOCUS_META.map((item) => {
+                        const points = splitCarePlanPoints(content.weeklyFocus[item.key]);
+                        return (
+                          <OrganicCard key={item.key} shadow>
+                            <View className="care-plan__focus-header">
+                              <View
+                                className="care-plan__focus-icon-wrap"
+                                style={{ backgroundColor: item.iconBg }}
+                              >
+                                <OrganicIcon name={item.icon} size={16} color={item.iconColor} />
+                              </View>
+                              <Text className="care-plan__focus-title">{item.title}</Text>
+                            </View>
                             <View className="care-plan__point-list">
-                              {splitCarePlanPoints(content.stageColumns[col.key]).map((point, idx) => (
+                              {points.map((point, idx) => (
                                 <View key={idx} className="care-plan__point-row">
                                   <View className="care-plan__point-dot" />
-                                  <Text className="care-plan__point-text">{point}</Text>
+                                  <Text
+                                    className={`care-plan__point-text${
+                                      idx === 0 ? ' care-plan__point-text--lead' : ''
+                                    }`}
+                                  >
+                                    {point}
+                                  </Text>
                                 </View>
                               ))}
                             </View>
-                          </View>
-                        ))}
-                        <View className="care-plan__focus-item">
-                          <Text className="care-plan__col-title">7. 阶段睡眠作息参考</Text>
-                          <View className="care-plan__point-list">
-                            <View className="care-plan__point-row">
-                              <View className="care-plan__point-dot" />
-                              <Text className="care-plan__point-text">
-                                24小时总睡眠：{content.sleepReference.totalHours}（夜间 {content.sleepReference.nightHours}，白天小睡 {content.sleepReference.naps}）
-                              </Text>
+                          </OrganicCard>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <OrganicCard shadow>
+                      {activeTab === 'columns' ? (
+                        <View>
+                          {COLUMN_META.map((col) => (
+                            <View key={col.key} className="care-plan__focus-item">
+                              <Text className="care-plan__col-title">{col.title}</Text>
+                              <View className="care-plan__point-list">
+                                {splitCarePlanPoints(content.stageColumns[col.key]).map((point, idx) => (
+                                  <View key={idx} className="care-plan__point-row">
+                                    <View className="care-plan__point-dot" />
+                                    <Text className="care-plan__point-text">{point}</Text>
+                                  </View>
+                                ))}
+                              </View>
                             </View>
-                            {content.sleepReference.note && (
+                          ))}
+                          <View className="care-plan__focus-item">
+                            <Text className="care-plan__col-title">7. 阶段睡眠作息参考</Text>
+                            <View className="care-plan__point-list">
                               <View className="care-plan__point-row">
                                 <View className="care-plan__point-dot" />
-                                <Text className="care-plan__point-text">{content.sleepReference.note}</Text>
+                                <Text className="care-plan__point-text">
+                                  24小时总睡眠：{content.sleepReference.totalHours}（夜间 {content.sleepReference.nightHours}，白天小睡 {content.sleepReference.naps}）
+                                </Text>
                               </View>
-                            )}
+                              {content.sleepReference.note && (
+                                <View className="care-plan__point-row">
+                                  <View className="care-plan__point-dot" />
+                                  <Text className="care-plan__point-text">{content.sleepReference.note}</Text>
+                                </View>
+                              )}
+                            </View>
                           </View>
                         </View>
-                      </View>
-                    ) : (
-                      (activeTab === 'daily' ? content.dailyTasks : content.weeklyTasks).map((task) => {
-                        const done = Boolean(progress?.taskLogs[task.id]?.completed);
-                        return (
-                          <View
-                            key={task.id}
-                            className="care-plan__task-row"
-                            onClick={() => handleToggleTask(task)}
-                          >
+                      ) : (
+                        (activeTab === 'daily' ? content.dailyTasks : content.weeklyTasks).map((task) => {
+                          const done = Boolean(progress?.taskLogs[task.id]?.completed);
+                          return (
                             <View
-                              className={`care-plan__checkbox${done ? ' care-plan__checkbox--checked' : ''}`}
+                              key={task.id}
+                              className="care-plan__task-row"
+                              onClick={() => handleToggleTask(task)}
                             >
-                              {done && <Text className="care-plan__checkbox-mark">✓</Text>}
-                            </View>
-                            <View className="care-plan__task-main">
-                              <View className="care-plan__task-title-row">
-                                <Text
-                                  className={`care-plan__task-title${done ? ' care-plan__task-title--done' : ''}`}
-                                >
-                                  {task.title}
-                                </Text>
-                                {task.temporary && (
-                                  <View className="care-plan__task-temp-badge">
-                                    <Text className="care-plan__task-temp-text">48h 临时强化</Text>
-                                  </View>
-                                )}
+                              <View
+                                className={`care-plan__checkbox${done ? ' care-plan__checkbox--checked' : ''}`}
+                              >
+                                {done && <Text className="care-plan__checkbox-mark">✓</Text>}
                               </View>
-                              <Text className="care-plan__task-desc">{task.standard}</Text>
+                              <View className="care-plan__task-main">
+                                <View className="care-plan__task-title-row">
+                                  <Text
+                                    className={`care-plan__task-title${done ? ' care-plan__task-title--done' : ''}`}
+                                  >
+                                    {task.title}
+                                  </Text>
+                                  {task.temporary && (
+                                    <View className="care-plan__task-temp-badge">
+                                      <Text className="care-plan__task-temp-text">48h 临时强化</Text>
+                                    </View>
+                                  )}
+                                </View>
+                                <Text className="care-plan__task-desc">{task.standard}</Text>
+                              </View>
                             </View>
-                          </View>
-                        );
-                      })
-                    )}
-                  </OrganicCard>
+                          );
+                        })
+                      )}
+                    </OrganicCard>
+                  )}
                 </>
               )}
             </>

@@ -48,6 +48,7 @@ const {
 } = await import('../src/services/api/carePlan');
 const {
   formatTaskCompletionLabel,
+  getCarePlanTabs,
   getRiskBadgeMeta,
   getStageCapabilityOption,
   splitCarePlanPoints,
@@ -119,4 +120,24 @@ test('护理计划大段文案自动拆分为清晰短句要点并兼容已有�
     '喂后竖抱拍嗝 20 分钟',
     '观察呛奶与排尿次数',
   ]);
+});
+
+test('护理计划 4-Tab 元数据默认今日打卡置顶并准确反映进度与 AI 标识', () => {
+  const tabs = getCarePlanTabs(
+    {
+      dailyPeriodKey: '2026-12-09',
+      weeklyPeriodKey: '2026-W50',
+      dailyCompletedCount: 6,
+      dailyTotalCount: 9,
+      weeklyCompletedCount: 1,
+      weeklyTotalCount: 5,
+      taskLogs: {},
+    },
+    true,
+  );
+  expect(tabs.map((t) => t.key)).toEqual(['daily', 'focus', 'weekly', 'columns']);
+  expect(tabs[0]).toEqual({ key: 'daily', label: '今日打卡', badge: '6/9' });
+  expect(tabs[1]).toEqual({ key: 'focus', label: '本周重点', badge: 'AI 5项' });
+  expect(tabs[2]).toEqual({ key: 'weekly', label: '本周任务', badge: '1/5' });
+  expect(tabs[3]).toEqual({ key: 'columns', label: '阶段标准', badge: '7项' });
 });

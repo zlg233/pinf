@@ -144,3 +144,28 @@ export function splitCarePlanPoints(raw?: string | null): string[] {
 
   return merged;
 }
+
+export type CarePlanTabKey = 'daily' | 'focus' | 'weekly' | 'columns';
+
+export interface CarePlanTabMeta {
+  key: CarePlanTabKey;
+  label: string;
+  badge: string;
+}
+
+export function getCarePlanTabs(
+  progress?: CareTaskProgress | null,
+  aiGenerated = false
+): CarePlanTabMeta[] {
+  const dailyDone = progress?.dailyCompletedCount ?? 0;
+  const dailyTotal = progress?.dailyTotalCount ?? 0;
+  const weeklyDone = progress?.weeklyCompletedCount ?? 0;
+  const weeklyTotal = progress?.weeklyTotalCount ?? 0;
+
+  return [
+    { key: 'daily', label: '今日打卡', badge: `${dailyDone}/${dailyTotal}` },
+    { key: 'focus', label: '本周重点', badge: aiGenerated ? 'AI 5项' : '5项' },
+    { key: 'weekly', label: '本周任务', badge: `${weeklyDone}/${weeklyTotal}` },
+    { key: 'columns', label: '阶段标准', badge: '7项' },
+  ];
+}
