@@ -3,6 +3,8 @@ import time
 import logging
 from datetime import datetime
 
+from flask import current_app, has_app_context
+
 from models import db
 from models.content import Article
 from models.sync_state import SyncState
@@ -10,6 +12,7 @@ from models.video import Video
 from utils.wechat_official import (
     WechatOfficialError,
     get_article_by_id,
+    get_draft_records,
     get_material_detail,
     get_material_list,
     get_publication_records,
@@ -139,46 +142,86 @@ def _extract_news_items(batch_payload):
     return all_news
 
 
+def _extract_draft_news_items(batch_payload):
+    """提取公众号草稿箱条目，wechat_article_id 采用 {media_id}_{idx} 以无缝兼容存量数据。"""
+    items = batch_payload.get("item") or []
+    all_news = []
+    for row in items:
+        media_id = (row.get("media_id") or "").strip()
+        content = row.get("content") or {}
+        news_items = content.get("news_item") or []
+        row_update_time = row.get("update_time")
+        row_create_time = row.get("create_time")
+        for idx, news in enumerate(news_items):
+            normalized = dict(news)
+            if media_id:
+                normalized["article_id"] = f"{media_id}_{idx}"
+            if row_update_time and not normalized.get("update_time"):
+                normalized["update_time"] = row_update_time
+            if row_create_time and not normalized.get("create_time"):
+                normalized["create_time"] = row_create_time
+            all_news.append(normalized)
+    return all_news
+
+
+def _resolve_article_source(source):
+    if source is not None:
+        val = str(source).strip().lower()
+    elif has_app_context():
+        val = str(current_app.config.get("WECHAT_ARTICLE_SOURCE") or "draft").strip().lower()
+    else:
+        val = "draft"
+    return val if val in ("draft", "freepublish") else "draft"
+
+
+def _resolve_delete_missing(delete_missing):
+    if delete_missing is not None:
+        return bool(delete_missing)
+    if has_app_context():
+        return bool(current_app.config.get("WECHAT_SYNC_DELETE_MISSING", True))
+    return True
+
+
 def _upsert_article_from_news(news_item):
     title = (news_item.get("title") or "").strip()
     source_url = _pick_source_url(news_item)
-    if not title or not source_url:
-        return "skipped", None
+    wechat_article_id = (news_item.get("article_id") or "").strip() or None
+    if not title or (not source_url and not wechat_article_id):
+        return "skipped", None, 0
 
     publish_date = _parse_publish_date(news_item)
     update_time = int(news_item.get("update_time") or news_item.get("create_time") or 0)
-    author = (news_item.get("author") or "").strip() or "公众号"
+    author = (news_item.get("author") or "").strip() or None
     digest = _pick_content(news_item)
     cover_url = _pick_cover_url(news_item)
-    wechat_article_id = (news_item.get("article_id") or "").strip() or None
 
     article = None
     if wechat_article_id:
         article = Article.query.filter_by(wechat_article_id=wechat_article_id).first()
-    if not article:
+    if not article and source_url:
         article = Article.query.filter_by(source_url=source_url).first()
     if article:
-        article.title = title
+        article.title = title[:200]
         article.content = digest
         article.content_normalized = normalize_article_html(digest)
-        article.cover_url = cover_url or article.cover_url
-        article.author = author
+        article.cover_url = (cover_url[:500] if cover_url else None) or article.cover_url
+        article.author = (author[:100] if author else None) or article.author
         article.wechat_article_id = wechat_article_id or article.wechat_article_id
-        article.category = article.category or "公众号"
+        article.source_url = (source_url[:1000] if source_url else None) or article.source_url
         article.publish_date = publish_date or article.publish_date
         if not article.tags:
             article.tags = json.dumps(["公众号"], ensure_ascii=False)
         return "updated", article, update_time
 
     article = Article(
-        title=title,
+        title=title[:200],
         content=digest,
         content_normalized=normalize_article_html(digest),
         wechat_article_id=wechat_article_id,
-        source_url=source_url,
-        cover_url=cover_url or None,
-        author=author,
-        category="公众号",
+        source_url=source_url[:1000] if source_url else None,
+        cover_url=cover_url[:500] if cover_url else None,
+        author=author[:100] if author else None,
+        category=None,
         publish_date=publish_date,
         tags=json.dumps(["公众号"], ensure_ascii=False),
     )
@@ -186,32 +229,47 @@ def _upsert_article_from_news(news_item):
     return "created", article, update_time
 
 
-def sync_wechat_articles(max_pages=10, count=20, retry=3, force_full=False):
+def sync_wechat_articles(
+    max_pages=10,
+    count=20,
+    retry=3,
+    force_full=False,
+    source=None,
+    delete_missing=None,
+):
     max_pages = max(1, int(max_pages))
     count = min(max(1, int(count)), 20)
     retry = max(1, int(retry))
+    resolved_source = _resolve_article_source(source)
+    should_delete_missing = _resolve_delete_missing(delete_missing)
+    # 镜像删除需要完整拉完远端列表，强制关闭增量提前中断
+    effective_force_full = bool(force_full) or should_delete_missing
 
     created = 0
     updated = 0
     skipped = 0
+    deleted = 0
     pages = 0
     total_remote = 0
     offset = 0
-    cursor_before = 0 if force_full else _read_state_int(WECHAT_SYNC_CURSOR_KEY, default=0)
+    reached_end = False
+    seen_article_ids = set()
+    cursor_before = 0 if effective_force_full else _read_state_int(WECHAT_SYNC_CURSOR_KEY, default=0)
     cursor_after = cursor_before
     logger.info(
-        "开始同步公众号文章: force_full=%s, max_pages=%s, count=%s, retry=%s, cursor_before=%s",
-        bool(force_full),
+        "开始同步公众号文章: source=%s, force_full=%s, delete_missing=%s, max_pages=%s, count=%s",
+        resolved_source,
+        effective_force_full,
+        should_delete_missing,
         max_pages,
         count,
-        retry,
-        cursor_before,
     )
 
     try:
         while pages < max_pages:
+            fetcher = get_draft_records if resolved_source == "draft" else get_publication_records
             payload = _call_with_retry(
-                get_publication_records,
+                fetcher,
                 offset=offset,
                 count=count,
                 no_content=0,
@@ -219,22 +277,20 @@ def sync_wechat_articles(max_pages=10, count=20, retry=3, force_full=False):
             )
             pages += 1
             total_remote = max(total_remote, int(payload.get("total_count") or 0))
-            logger.info(
-                "同步分页进度: page=%s, offset=%s, item_count=%s, remote_total=%s",
-                pages,
-                offset,
-                int(payload.get("item_count") or 0),
-                total_remote,
+            news_items = (
+                _extract_draft_news_items(payload)
+                if resolved_source == "draft"
+                else _extract_news_items(payload)
             )
-
-            news_items = _extract_news_items(payload)
             if not news_items:
-                logger.info("当前分页无可处理文章，提前结束同步")
+                reached_end = True
                 break
 
             newer_count = 0
             for news_item in news_items:
-                result, _, update_time = _upsert_article_from_news(news_item)
+                result, article, update_time = _upsert_article_from_news(news_item)
+                if article and article.wechat_article_id:
+                    seen_article_ids.add(article.wechat_article_id)
                 if update_time > cursor_before:
                     newer_count += 1
                 if update_time > cursor_after:
@@ -247,28 +303,28 @@ def sync_wechat_articles(max_pages=10, count=20, retry=3, force_full=False):
                     skipped += 1
 
             db.session.commit()
-            logger.info(
-                "分页处理完成: page=%s, created=%s, updated=%s, skipped=%s, newer_count=%s",
-                pages,
-                created,
-                updated,
-                skipped,
-                newer_count,
-            )
 
             item_count = int(payload.get("item_count") or 0)
             offset += item_count
-            if not force_full and cursor_before > 0 and newer_count == 0:
-                logger.info("检测到无新增文章，结束增量同步")
+            if not effective_force_full and cursor_before > 0 and newer_count == 0:
                 break
             if item_count < count or offset >= total_remote:
-                logger.info("到达分页边界，结束本轮同步")
+                reached_end = True
                 break
+
+        if should_delete_missing and reached_end:
+            existing_wechat_articles = Article.query.filter(Article.wechat_article_id.isnot(None)).all()
+            for row in existing_wechat_articles:
+                if row.wechat_article_id not in seen_article_ids:
+                    db.session.delete(row)
+                    deleted += 1
+            if deleted:
+                db.session.commit()
+                logger.info("镜像清理已从公众号删除的文章: deleted=%s", deleted)
 
         if cursor_after > cursor_before:
             _write_state_int(WECHAT_SYNC_CURSOR_KEY, cursor_after)
             db.session.commit()
-            logger.info("同步游标更新成功: %s -> %s", cursor_before, cursor_after)
     except WechatOfficialError:
         db.session.rollback()
         logger.exception("公众号同步失败（微信接口错误）")
@@ -279,8 +335,10 @@ def sync_wechat_articles(max_pages=10, count=20, retry=3, force_full=False):
         raise
 
     result = {
+        "source": resolved_source,
         "created": created,
         "updated": updated,
+        "deleted": deleted,
         "skipped": skipped,
         "pages": pages,
         "countPerPage": count,
@@ -288,7 +346,7 @@ def sync_wechat_articles(max_pages=10, count=20, retry=3, force_full=False):
         "processedOffset": offset,
         "cursorBefore": cursor_before,
         "cursorAfter": cursor_after,
-        "forceFull": bool(force_full),
+        "forceFull": effective_force_full,
     }
     logger.info("公众号同步完成: %s", result)
     return result
@@ -344,19 +402,24 @@ def _upsert_video_from_material(item, detail):
     return "created", video, update_time
 
 
-def sync_wechat_videos(max_pages=10, count=20, retry=3, force_full=False):
+def sync_wechat_videos(max_pages=10, count=20, retry=3, force_full=False, delete_missing=None):
     """从微信公众号永久素材库（视频）同步视频到 videos 表。"""
     max_pages = max(1, int(max_pages))
     count = min(max(1, int(count)), 20)
     retry = max(1, int(retry))
+    should_delete_missing = _resolve_delete_missing(delete_missing)
+    effective_force_full = bool(force_full) or should_delete_missing
 
     created = 0
     updated = 0
+    deleted = 0
     skipped = 0
     pages = 0
     total_remote = 0
     offset = 0
-    cursor_before = 0 if force_full else _read_state_int(WECHAT_VIDEO_SYNC_CURSOR_KEY, default=0)
+    reached_end = False
+    seen_media_ids = set()
+    cursor_before = 0 if effective_force_full else _read_state_int(WECHAT_VIDEO_SYNC_CURSOR_KEY, default=0)
     cursor_after = cursor_before
 
     try:
@@ -372,6 +435,7 @@ def sync_wechat_videos(max_pages=10, count=20, retry=3, force_full=False):
             total_remote = max(total_remote, int(payload.get("total_count") or 0))
             items = payload.get("item") or []
             if not items:
+                reached_end = True
                 break
 
             newer_count = 0
@@ -380,6 +444,7 @@ def sync_wechat_videos(max_pages=10, count=20, retry=3, force_full=False):
                 if not media_id:
                     skipped += 1
                     continue
+                seen_media_ids.add(media_id)
                 detail = _call_with_retry(get_material_detail, media_id, retry=retry)
                 status, _, update_time = _upsert_video_from_material(item, detail)
                 if update_time > cursor_before:
@@ -397,10 +462,21 @@ def sync_wechat_videos(max_pages=10, count=20, retry=3, force_full=False):
 
             item_count = int(payload.get("item_count") or len(items))
             offset += item_count
-            if not force_full and cursor_before > 0 and newer_count == 0:
+            if not effective_force_full and cursor_before > 0 and newer_count == 0:
                 break
             if item_count < count or offset >= total_remote:
+                reached_end = True
                 break
+
+        if should_delete_missing and reached_end:
+            existing_wechat_videos = Video.query.filter(Video.media_id.isnot(None)).all()
+            for row in existing_wechat_videos:
+                if row.media_id not in seen_media_ids:
+                    db.session.delete(row)
+                    deleted += 1
+            if deleted:
+                db.session.commit()
+                logger.info("镜像清理已从公众号素材库删除的视频: deleted=%s", deleted)
 
         if cursor_after > cursor_before:
             _write_state_int(WECHAT_VIDEO_SYNC_CURSOR_KEY, cursor_after)
@@ -417,6 +493,7 @@ def sync_wechat_videos(max_pages=10, count=20, retry=3, force_full=False):
     return {
         "created": created,
         "updated": updated,
+        "deleted": deleted,
         "skipped": skipped,
         "pages": pages,
         "countPerPage": count,
@@ -424,11 +501,19 @@ def sync_wechat_videos(max_pages=10, count=20, retry=3, force_full=False):
         "processedOffset": offset,
         "cursorBefore": cursor_before,
         "cursorAfter": cursor_after,
-        "forceFull": bool(force_full),
+        "forceFull": effective_force_full,
     }
 
 
-def sync_wechat_all(scope="all", max_pages=10, count=20, retry=3, force_full=False):
+def sync_wechat_all(
+    scope="all",
+    max_pages=10,
+    count=20,
+    retry=3,
+    force_full=False,
+    source=None,
+    delete_missing=None,
+):
     """统一同步公众号文章与视频；单边失败不阻断另一边，便于管理员查看明细。"""
     normalized_scope = (scope or "all").strip().lower()
     if normalized_scope not in ("all", "article", "video"):
@@ -443,6 +528,8 @@ def sync_wechat_all(scope="all", max_pages=10, count=20, retry=3, force_full=Fal
                 count=count,
                 retry=retry,
                 force_full=force_full,
+                source=source,
+                delete_missing=delete_missing,
             )
             summary["articles"] = {"ok": True, **res}
         except (WechatOfficialError, Exception) as exc:  # noqa: BLE001
@@ -455,6 +542,7 @@ def sync_wechat_all(scope="all", max_pages=10, count=20, retry=3, force_full=Fal
                 count=count,
                 retry=retry,
                 force_full=force_full,
+                delete_missing=delete_missing,
             )
             summary["videos"] = {"ok": True, **res}
         except (WechatOfficialError, Exception) as exc:  # noqa: BLE001

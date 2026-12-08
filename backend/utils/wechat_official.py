@@ -5,9 +5,10 @@ import requests
 from flask import current_app
 
 
-TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token"
+STABLE_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/stable_token"
 FREE_PUBLISH_BATCHGET_URL = "https://api.weixin.qq.com/cgi-bin/freepublish/batchget"
 FREE_PUBLISH_GET_ARTICLE_URL = "https://api.weixin.qq.com/cgi-bin/freepublish/getarticle"
+DRAFT_BATCHGET_URL = "https://api.weixin.qq.com/cgi-bin/draft/batchget"
 MATERIAL_BATCHGET_URL = "https://api.weixin.qq.com/cgi-bin/material/batchget_material"
 MATERIAL_GET_URL = "https://api.weixin.qq.com/cgi-bin/material/get_material"
 
@@ -44,13 +45,14 @@ def get_access_token(force_refresh=False):
         logger.debug("使用缓存 access_token，过期时间戳: %s", int(_TOKEN_CACHE["expires_at"]))
         return _TOKEN_CACHE["access_token"]
 
-    params = {
+    body = {
         "grant_type": "client_credential",
         "appid": app_id,
         "secret": app_secret,
+        "force_refresh": bool(force_refresh),
     }
     try:
-        response = requests.get(TOKEN_URL, params=params, timeout=timeout)
+        response = requests.post(STABLE_TOKEN_URL, json=body, timeout=timeout)
         payload = response.json()
     except requests.RequestException as exc:
         raise WechatOfficialError(f"获取 access_token 网络失败: {exc}") from exc
@@ -107,6 +109,15 @@ def get_publication_records(offset=0, count=20, no_content=1):
         "no_content": 1 if int(no_content) else 0,
     }
     return _post_wechat_json(FREE_PUBLISH_BATCHGET_URL, body)
+
+
+def get_draft_records(offset=0, count=20, no_content=0):
+    body = {
+        "offset": max(int(offset), 0),
+        "count": min(max(int(count), 1), 20),
+        "no_content": 1 if int(no_content) else 0,
+    }
+    return _post_wechat_json(DRAFT_BATCHGET_URL, body)
 
 
 def get_article_by_id(article_id):

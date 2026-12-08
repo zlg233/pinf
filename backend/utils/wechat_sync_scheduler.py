@@ -1,7 +1,8 @@
 import logging
 from datetime import datetime
 
-from utils.wechat_content_sync import sync_wechat_articles
+from routes.content import clear_content_cache
+from utils.wechat_content_sync import sync_wechat_all
 
 
 _SCHEDULER = None
@@ -23,7 +24,7 @@ def start_wechat_sync_scheduler(app):
         return None
 
     interval_minutes = max(int(app.config.get("WECHAT_SYNC_INTERVAL_MINUTES") or 60), 1)
-    max_pages = max(int(app.config.get("WECHAT_SYNC_MAX_PAGES") or 5), 1)
+    max_pages = max(int(app.config.get("WECHAT_SYNC_MAX_PAGES") or 10), 1)
     page_size = min(max(int(app.config.get("WECHAT_SYNC_PAGE_SIZE") or 20), 1), 20)
     retry = max(int(app.config.get("WECHAT_SYNC_RETRY") or 3), 1)
 
@@ -32,13 +33,15 @@ def start_wechat_sync_scheduler(app):
     def _run_job():
         with app.app_context():
             try:
-                result = sync_wechat_articles(
+                result = sync_wechat_all(
+                    scope="all",
                     max_pages=max_pages,
                     count=page_size,
                     retry=retry,
-                    force_full=False,
+                    force_full=True,
                 )
-                app.logger.info("微信公众号自动同步完成: %s", result)
+                clear_content_cache()
+                app.logger.info("微信公众号自动同步完成（文章+视频）: %s", result)
             except Exception as exc:
                 logging.exception("微信公众号自动同步失败: %s", exc)
 

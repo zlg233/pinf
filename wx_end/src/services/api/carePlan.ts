@@ -52,7 +52,8 @@ export const generateBabyCarePlan = async (
 ): Promise<{ plan: CarePlanRecord; taskProgress: CareTaskProgress }> => {
   const res = await api.post<ApiResponse<{ plan: CarePlanRecord; taskProgress: CareTaskProgress }>>(
     `/babies/${babyId}/care-plans/generate`,
-    payload || {}
+    payload || {},
+    { timeout: 60000, retries: 0 }
   );
   return res.data.data;
 };
