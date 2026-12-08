@@ -322,3 +322,24 @@ class TestMixedWechatWordProse:
         assert "font-size:22px" not in html[max(0, prose_idx - 160):prose_idx]
         # 幂等
         assert normalize_article_html(html) == html
+
+    def test_按字数统计主字号时21_5pt短句正文也不被误判为大标题(self):
+        # 模拟文章 16：大量空/短 16px 壳标签 + 21.5pt 正文（含 20 字短句）+ 28pt 真正标题
+        empty_wrappers = "".join('<span style="font-size:16px"></span>' for _ in range(15))
+        raw = (
+            empty_wrappers
+            + '<section style="font-size:16px">简短导语介绍本文核心内容。</section>'
+            + '<p><span style="font-size:28pt">一、破除误区：6个月后的母乳</span></p>'
+            + '<p><span style="font-size:21.5pt">很多家长误以为添加辅食等于母乳没营养，事实恰恰相反。</span></p>'
+            + '<p><span style="font-size:21.5pt">宝宝满6个月添加辅食，不是因为母乳变差了，而是因为宝宝长大了、铁和能量需求变多了。</span></p>'
+        )
+        html = normalize_article_html(raw)
+        # 真正 28pt 标题保持 22px
+        h_idx = html.index("一、破除误区")
+        assert "font-size:22px" in html[max(0, h_idx - 120):h_idx]
+        # 26 字的 21.5pt 短句正文必须归一为 15px 正文，不得被标成 22px
+        s_idx = html.index("很多家长误以为")
+        assert "font-size:22px" not in html[max(0, s_idx - 160):s_idx]
+        # 幂等
+        assert normalize_article_html(html) == html
+
