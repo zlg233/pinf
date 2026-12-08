@@ -27,7 +27,7 @@ class User(db.Model):
             "id": self.id,
             "phone": self.phone,
             "name": self.name,
-            "wxOpenid": self.wx_openid,
+            "hasWxBound": bool(self.wx_openid),
             "role": self.role,
             "needSetPassword": self.password_hash is None,
             "createdAt": self.created_at.isoformat() if self.created_at else None,

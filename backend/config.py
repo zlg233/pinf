@@ -70,6 +70,30 @@ class Config:
     FEATURE_AI_QA = os.environ.get("FEATURE_AI_QA", "true").lower() in ("1", "true", "yes")
     FEATURE_CLASSROOM_VIDEO = os.environ.get("FEATURE_CLASSROOM_VIDEO", "true").lower() in ("1", "true", "yes")
     FEATURE_CLASSROOM_ARTICLE = os.environ.get("FEATURE_CLASSROOM_ARTICLE", "true").lower() in ("1", "true", "yes")
+    FEATURE_SMS_LOGIN = os.environ.get("FEATURE_SMS_LOGIN", "false").lower() in ("1", "true", "yes")
+
+    # 短信验证码与阿里云 Dysmsapi 预留配置（配齐 4 项阿里云参数后自动生效并亮起小程序 sms_login）
+    SMS_PROVIDER = os.environ.get("SMS_PROVIDER", "auto")
+    ALIYUN_SMS_ACCESS_KEY_ID = os.environ.get("ALIYUN_SMS_ACCESS_KEY_ID", "")
+    ALIYUN_SMS_ACCESS_KEY_SECRET = os.environ.get("ALIYUN_SMS_ACCESS_KEY_SECRET", "")
+    ALIYUN_SMS_SIGN_NAME = os.environ.get("ALIYUN_SMS_SIGN_NAME", "")
+    ALIYUN_SMS_TEMPLATE_CODE = os.environ.get("ALIYUN_SMS_TEMPLATE_CODE", "")
+    ALIYUN_SMS_ENDPOINT = os.environ.get("ALIYUN_SMS_ENDPOINT", "https://dysmsapi.aliyuncs.com/")
+    ALIYUN_SMS_REGION_ID = os.environ.get("ALIYUN_SMS_REGION_ID", "cn-hangzhou")
+    ALIYUN_SMS_TIMEOUT_SECONDS = int(os.environ.get("ALIYUN_SMS_TIMEOUT_SECONDS", "10"))
+    # 调试验证码显式开关（生产必须为 false；仅白名单内非管理员手机号可用）
+    ALLOW_DEBUG_SMS_CODE = os.environ.get("ALLOW_DEBUG_SMS_CODE", "false").lower() in ("1", "true", "yes")
+    DEBUG_SMS_PHONE_ALLOWLIST = os.environ.get("DEBUG_SMS_PHONE_ALLOWLIST", "")
+
+    # 轻量级接口限流配置
+    RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "true").lower() in ("1", "true", "yes")
+    RATE_LIMIT_SMS_PHONE_MAX = int(os.environ.get("RATE_LIMIT_SMS_PHONE_MAX", "5"))
+    RATE_LIMIT_SMS_IP_MAX = int(os.environ.get("RATE_LIMIT_SMS_IP_MAX", "20"))
+    RATE_LIMIT_SMS_WINDOW_SECONDS = int(os.environ.get("RATE_LIMIT_SMS_WINDOW_SECONDS", "300"))
+    RATE_LIMIT_AUTH_MAX_ATTEMPTS = int(os.environ.get("RATE_LIMIT_AUTH_MAX_ATTEMPTS", "10"))
+    RATE_LIMIT_AUTH_WINDOW_SECONDS = int(os.environ.get("RATE_LIMIT_AUTH_WINDOW_SECONDS", "300"))
+    RATE_LIMIT_AI_MAX_ATTEMPTS = int(os.environ.get("RATE_LIMIT_AI_MAX_ATTEMPTS", "20"))
+    RATE_LIMIT_AI_WINDOW_SECONDS = int(os.environ.get("RATE_LIMIT_AI_WINDOW_SECONDS", "300"))
 
     # RAG 知识库检索（默认关闭；模型缺失或检索失败会自动降级为普通问答）
     RAG_ENABLED = os.environ.get("RAG_ENABLED", "false").lower() in ("1", "true", "yes")
@@ -103,5 +127,6 @@ class Config:
     KB_SCREEN_WEBHOOK_URL = os.environ.get("KB_SCREEN_WEBHOOK_URL", "")
     KB_SCREEN_TIMEOUT_SECONDS = int(os.environ.get("KB_SCREEN_TIMEOUT_SECONDS", "8"))
 
-    # CORS 配置
-    CORS_ORIGINS = ["*"]  # 生产环境需收紧
+    # CORS 配置：逗号分隔白名单，默认仅放行线上自有域名（小程序端不依赖浏览器 CORS）
+    _cors_raw = os.environ.get("CORS_ORIGINS", "https://backend.pinf.top").strip()
+    CORS_ORIGINS = [origin.strip() for origin in _cors_raw.split(",") if origin.strip()] or ["https://backend.pinf.top"]

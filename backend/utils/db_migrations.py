@@ -247,6 +247,10 @@ _MIGRATIONS = [
             ")"
         ),
     },
+    {
+        "id": "2026_12_09_add_attempts_to_verification_codes",
+        "sql": "ALTER TABLE verification_codes ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0",
+    },
 ]
 
 

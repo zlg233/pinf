@@ -52,9 +52,9 @@ def create_baby(current_user, data):
         return jsonify({"status": "success", "message": "创建成功", "data": baby.to_dict()})
     except ValueError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 400
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"创建失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "创建失败，请稍后重试"}), 500
 
 
 @baby_bp.route("/babies/<int:baby_id>", methods=["GET"])
@@ -93,9 +93,9 @@ def update_baby(current_user, baby_id):
         return jsonify({"status": "success", "message": "更新成功", "data": baby.to_dict()})
     except ValueError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 400
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"更新失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "更新失败，请稍后重试"}), 500
 
 
 @baby_bp.route("/babies/<int:baby_id>", methods=["DELETE"])
@@ -128,6 +128,6 @@ def delete_baby(current_user, baby_id):
         db.session.delete(baby)
         db.session.commit()
         return jsonify({"status": "success", "message": "删除成功"})
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"删除失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "删除失败，请稍后重试"}), 500

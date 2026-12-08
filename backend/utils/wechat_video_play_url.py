@@ -35,6 +35,18 @@ def _is_https_host(value, host):
         return False
 
 
+def sanitize_watch_redirect_url(down_url):
+    """校验视频中转页目标 URL，仅放行微信官方视频页/直链域名，防止开放重定向与脚本注入。"""
+    if not down_url or not isinstance(down_url, str):
+        return None
+    candidate = down_url.strip()
+    candidate = _upgrade_http_host(candidate, WECHAT_PAGE_HOST)
+    candidate = _upgrade_http_host(candidate, WECHAT_VIDEO_HOST)
+    if _is_https_host(candidate, WECHAT_PAGE_HOST) or _is_https_host(candidate, WECHAT_VIDEO_HOST):
+        return candidate
+    return None
+
+
 def resolve_video_play_url(down_url):
     """返回微信视频临时直链、已有 HTTPS 直链，或 None。"""
     if not down_url or not isinstance(down_url, str):

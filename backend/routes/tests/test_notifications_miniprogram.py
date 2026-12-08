@@ -7,6 +7,7 @@ from flask_jwt_extended import create_access_token
 from models import db
 from models.appointment import Appointment
 from models.notification_subscription import NotificationSubscription
+from models.user import User
 from routes.notifications import notifications_bp
 
 
@@ -21,6 +22,17 @@ def _auth_headers(app, user_id):
     return {"Authorization": f"Bearer {token}"}
 
 
+def _admin_headers(app):
+    with app.app_context():
+        admin = User.query.filter_by(phone="13900009999").first()
+        if not admin:
+            admin = User(phone="13900009999", role="admin")
+            db.session.add(admin)
+            db.session.commit()
+        token = create_access_token(identity=str(admin.id))
+    return {"Authorization": f"Bearer {token}"}
+
+
 class TestMiniprogramSubscribe:
     """POST /api/notifications/subscribe/miniprogram"""
 
@@ -28,6 +40,8 @@ class TestMiniprogramSubscribe:
         _register_bp(app)
 
         with app.app_context():
+            sample_user.wx_openid = "test_openid_mp"
+            db.session.merge(sample_user)
             apt = Appointment(
                 user_id=sample_user.id,
                 clinic="Test Clinic",
@@ -44,12 +58,11 @@ class TestMiniprogramSubscribe:
             '/api/notifications/subscribe/miniprogram',
             json={
                 "appointment_id": apt_id,
-                "openid": "test_openid_mp",
                 "remind_time": remind_time,
             },
             headers=_auth_headers(app, sample_user.id),
         )
-        assert res.status_code == 200
+        assert res.status_code == 200, res.get_json()
         data = res.get_json()
         assert data["status"] == "success"
         assert data["data"]["channel"] == "wechat_mp"
@@ -62,7 +75,6 @@ class TestMiniprogramSubscribe:
             '/api/notifications/subscribe/miniprogram',
             json={
                 "appointment_id": 1,
-                "openid": "test",
                 "remind_time": datetime.utcnow().isoformat(),
             },
         )
@@ -114,8 +126,9 @@ class TestSendMiniprogram:
             res = client.post(
                 '/api/notifications/send/miniprogram',
                 json={"subscription_id": sub_id},
+                headers=_admin_headers(app),
             )
-            assert res.status_code == 200
+            assert res.status_code == 200, res.get_json()
             assert res.get_json()["status"] == "success"
 
     def test_send_invalid_subscription(self, client, app):
@@ -124,11 +137,16 @@ class TestSendMiniprogram:
         res = client.post(
             '/api/notifications/send/miniprogram',
             json={"subscription_id": 99999},
+            headers=_admin_headers(app),
         )
         assert res.status_code == 400
 
     def test_send_missing_subscription_id(self, client, app):
         _register_bp(app)
 
-        res = client.post('/api/notifications/send/miniprogram', json={})
+        res = client.post(
+            '/api/notifications/send/miniprogram',
+            json={},
+            headers=_admin_headers(app),
+        )
         assert res.status_code == 400

@@ -71,6 +71,19 @@ def _build_payload(user_id, content, rag=None, baby_id=None):
     {"name": "content", "type": str},
 ])
 def send_message(current_user, data):
+    from flask import current_app
+    from utils.rate_limit import check_rate_limit
+
+    cfg = current_app.config
+    allowed, retry_after = check_rate_limit(
+        "chat_send",
+        str(current_user.id),
+        int(cfg.get("RATE_LIMIT_AI_MAX_ATTEMPTS", 20)),
+        int(cfg.get("RATE_LIMIT_AI_WINDOW_SECONDS", 300)),
+    )
+    if not allowed:
+        return jsonify({"status": "error", "message": f"提问过于频繁，请 {retry_after} 秒后再试"}), 429
+
     baby = None
     if data.get("babyId"):
         baby = Baby.query.filter_by(id=data["babyId"], user_id=current_user.id).first()
@@ -169,6 +182,6 @@ def clear_history(current_user):
         query.delete()
         db.session.commit()
         return jsonify({"status": "success", "message": "聊天历史已清空"})
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"清空失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "清空失败，请稍后重试"}), 500

@@ -40,7 +40,7 @@ def _ensure_required_config(app: Flask):
 
 
 def _health_status(db_error=None):
-    """健康检查结果：数据库异常时返回 503，避免探针误判服务健康。"""
+    """健康检查结果：数据库异常时返回 503，不对外泄露内部异常原文。"""
     if db_error is None:
         return {
             "status": "ok",
@@ -50,7 +50,7 @@ def _health_status(db_error=None):
     return {
         "status": "error",
         "message": "数据库异常",
-        "data": {"database": f"error: {db_error}"},
+        "data": {"database": "unavailable"},
     }, 503
 
 

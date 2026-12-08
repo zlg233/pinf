@@ -30,8 +30,8 @@ def register_device(current_user, data):
     existing = DeviceToken.query.filter_by(token=token).first()
     try:
         if existing:
-            # update owner or last_seen
-            existing.user_id = current_user.id
+            if existing.user_id != current_user.id:
+                return jsonify({"status": "error", "message": "该设备令牌已被其他账号绑定"}), 409
             existing.platform = platform or existing.platform
             existing.last_seen_at = db.func.now()
             db.session.add(existing)
@@ -42,10 +42,10 @@ def register_device(current_user, data):
         db.session.add(d)
         db.session.commit()
         return jsonify({"status": "success", "message": "设备注册成功", "data": d.to_dict()})
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
         logger.exception("register device failed")
-        return jsonify({"status": "error", "message": f"设备注册失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "设备注册失败，请稍后重试"}), 500
 
 
 @devices_bp.route("/devices/<int:device_id>", methods=["DELETE"])
@@ -58,25 +58,25 @@ def unregister_device(current_user, device_id):
         db.session.delete(d)
         db.session.commit()
         return jsonify({"status": "success", "message": "设备已注销"})
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
         logger.exception("unregister device failed")
-        return jsonify({"status": "error", "message": f"设备注销失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "设备注销失败，请稍后重试"}), 500
 
 
 @devices_bp.route("/devices/register/miniprogram", methods=["POST"])
 @token_required
-@validate_request_data([
-    {"name": "openid", "type": str},
-])
-def register_miniprogram_device(current_user, data):
-    """注册小程序设备（用于统计和会话管理）"""
-    openid = data.get("openid")
+def register_miniprogram_device(current_user):
+    """注册小程序设备 — 直接使用当前登录用户已绑定的 wx_openid。"""
+    openid = current_user.wx_openid
+    if not openid:
+        return jsonify({"status": "error", "message": "当前账号未绑定微信"}), 400
 
     try:
         existing = DeviceToken.query.filter_by(token=openid).first()
         if existing:
-            existing.user_id = current_user.id
+            if existing.user_id != current_user.id:
+                return jsonify({"status": "error", "message": "该设备令牌已被其他账号绑定"}), 409
             existing.platform = "wechat_mp"
             existing.last_seen_at = db.func.now()
             db.session.add(existing)
@@ -91,7 +91,7 @@ def register_miniprogram_device(current_user, data):
         db.session.add(device)
         db.session.commit()
         return jsonify({"status": "success", "message": "设备注册成功", "data": device.to_dict()})
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
         logger.exception("register miniprogram device failed")
-        return jsonify({"status": "error", "message": f"设备注册失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "设备注册失败，请稍后重试"}), 500

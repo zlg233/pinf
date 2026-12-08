@@ -143,16 +143,11 @@ export default function AppointmentPage() {
         if (tmplIds.length > 0) {
           const authResult = await requestSubscribeMessage(tmplIds);
           const accepted = tmplIds.some((id) => authResult[id] === 'accept');
-          if (accepted) {
-            const openidRes = await Taro.getStorage({ key: 'user.openid' }).catch(() => ({ data: '' }));
-            const openid = openidRes.data as string;
-            if (openid && payload.remindAt) {
-              await subscribeMiniprogram({
-                appointment_id: 0, // 新创建的预约 ID 需从 store 获取
-                openid,
-                remind_time: payload.remindAt,
-              }).catch(() => {});
-            }
+          if (accepted && payload.remindAt) {
+            await subscribeMiniprogram({
+              appointment_id: 0, // 新创建的预约 ID 需从 store 获取
+              remind_time: payload.remindAt,
+            }).catch(() => {});
           }
         }
       } catch {

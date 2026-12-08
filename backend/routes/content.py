@@ -1,3 +1,4 @@
+import json
 import time
 import logging
 
@@ -6,14 +7,14 @@ from sqlalchemy import or_
 
 from models.content import Article
 from models.video import Video
-from utils.auth import token_required
+from utils.auth import admin_required, token_required
 from utils.wechat_official import (
     WechatOfficialError,
     get_article_by_id,
     get_publication_records,
 )
 from utils.wechat_content_sync import sync_wechat_articles
-from utils.wechat_video_play_url import resolve_video_play_url
+from utils.wechat_video_play_url import resolve_video_play_url, sanitize_watch_redirect_url
 
 content_bp = Blueprint("content", __name__)
 logger = logging.getLogger(__name__)
@@ -131,7 +132,7 @@ def get_article_detail(current_user, article_id):
 
 
 @content_bp.route("/content/wechat/publications", methods=["GET"])
-@token_required
+@admin_required
 def get_wechat_publications(current_user):
     offset = _normalize_page(request.args.get("offset"), default=0, minimum=0)
     count = _normalize_per_page(request.args.get("count"), default=10, minimum=1, maximum=20)
@@ -158,7 +159,7 @@ def get_wechat_publications(current_user):
 
 
 @content_bp.route("/content/wechat/article", methods=["GET"])
-@token_required
+@admin_required
 def get_wechat_article(current_user):
     article_id = (request.args.get("article_id") or "").strip()
     if not article_id:
@@ -182,7 +183,7 @@ def get_wechat_article(current_user):
 
 
 @content_bp.route("/content/wechat/sync", methods=["POST"])
-@token_required
+@admin_required
 def sync_wechat_articles_to_db(current_user):
     def _parse_bool(value):
         if isinstance(value, bool):
@@ -225,7 +226,8 @@ def sync_wechat_articles_to_db(current_user):
     except WechatOfficialError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 400
     except Exception as exc:
-        return jsonify({"status": "error", "message": f"同步失败: {exc}"}), 500
+        logger.exception("公众号文章同步异常: %s", exc)
+        return jsonify({"status": "error", "message": "同步失败，请稍后重试"}), 500
 
     return jsonify({
         "status": "success",
@@ -283,8 +285,12 @@ def watch_video(video_id):
     if not video or not video.down_url:
         return "<h1>视频不存在</h1>", 404
 
-    # http → https，确保能加载
-    video_url = (video.down_url or "").replace("http://", "https://")
+    safe_url = sanitize_watch_redirect_url(video.down_url)
+    if not safe_url:
+        logger.warning("拦截非白名单视频跳转地址: video_id=%s", video_id)
+        return "<h1>视频地址无效</h1>", 400
+
+    safe_url_json = json.dumps(safe_url)
 
     html = f"""<!DOCTYPE html>
 <html>
@@ -326,12 +332,17 @@ def watch_video(video_id):
   <script>
     // 延迟跳转，确保页面加载完成
     setTimeout(function() {{
-      window.location.href = '{video_url}';
+      window.location.href = {safe_url_json};
     }}, 100);
   </script>
 </body>
 </html>"""
-    return html, 200, {"Content-Type": "text/html; charset=utf-8"}
+    return html, 200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store",
+    }
 
 
 @content_bp.route("/content/videos/<int:video_id>", methods=["GET"])

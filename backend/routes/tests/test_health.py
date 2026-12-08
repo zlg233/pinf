@@ -26,4 +26,5 @@ def test_health_status_returns_503_when_db_fails(monkeypatch):
     payload, code = health_status(RuntimeError("connection refused"))
     assert code == 503
     assert payload["status"] == "error"
-    assert "connection refused" in payload["data"]["database"]
+    assert payload["data"]["database"] == "unavailable"
+    assert "connection refused" not in payload["data"]["database"]

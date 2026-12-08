@@ -11,6 +11,7 @@ import { notify } from '@/utils/feedback';
 import './index.scss';
 
 export default function SetPasswordPage() {
+  const [oldPassword, setOldPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -25,6 +26,10 @@ export default function SetPasswordPage() {
 
   // ---- Submit ----
   const handleSubmit = async () => {
+    if (!isForced && !oldPassword) {
+      setFormError('请输入当前密码');
+      return;
+    }
     if (!password) {
       setFormError('请输入密码');
       return;
@@ -45,7 +50,7 @@ export default function SetPasswordPage() {
     setFormError('');
     setIsLoading(true);
     try {
-      await setupPassword(password);
+      await setupPassword(password, isForced ? undefined : oldPassword);
       authStore.setNeedSetPassword(false);
       await Taro.switchTab({ url: '/pages/index/index' });
       notify('密码设置成功');
@@ -69,6 +74,11 @@ export default function SetPasswordPage() {
   };
 
   // ---- Event Handlers ----
+  const handleOldPasswordInput = (e: any) => {
+    setOldPassword(e.detail.value);
+    setFormError('');
+  };
+
   const handlePasswordInput = (e: any) => {
     setPassword(e.detail.value);
     setFormError('');
@@ -103,6 +113,20 @@ export default function SetPasswordPage() {
                 <Text className="set-password__card-title">
                   {isForced ? '创建密码' : '设置新密码'}
                 </Text>
+
+                {/* ---- Old Password Input (when modifying existing password) ---- */}
+                {!isForced && (
+                  <View className="set-password__field">
+                    <Input
+                      type="text"
+                      password
+                      maxlength={16}
+                      placeholder="请输入当前密码"
+                      value={oldPassword}
+                      onInput={handleOldPasswordInput}
+                    />
+                  </View>
+                )}
 
                 {/* ---- Password Input ---- */}
                 <View className="set-password__field">

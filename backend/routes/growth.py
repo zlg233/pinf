@@ -75,9 +75,9 @@ def create_growth(current_user, baby_id, data):
         return jsonify({"status": "success", "message": "创建成功", "data": record.to_dict()})
     except ValueError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 400
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"创建失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "创建失败，请稍后重试"}), 500
 
 
 @growth_bp.route("/growth/<int:record_id>", methods=["PUT"])
@@ -107,9 +107,9 @@ def update_growth(current_user, record_id):
         return jsonify({"status": "success", "message": "更新成功", "data": record.to_dict()})
     except ValueError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 400
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"更新失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "更新失败，请稍后重试"}), 500
 
 
 @growth_bp.route("/growth/<int:record_id>", methods=["DELETE"])
@@ -126,6 +126,6 @@ def delete_growth(current_user, record_id):
         db.session.delete(record)
         db.session.commit()
         return jsonify({"status": "success", "message": "删除成功"})
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"删除失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "删除失败，请稍后重试"}), 500
