@@ -19,58 +19,31 @@
 }
 
 // ═══════════════════════════════════════════════════
-// Header
+// Context Bar (single slim bar under native WeChat nav)
 // ═══════════════════════════════════════════════════
 
-.page-qa__header {
+.page-qa__context-bar {
   display: flex;
   flex-direction: row;
   align-items: center;
-  padding: 44px $spacing-lg $spacing-md;
-  background-color: $organic-bg-paper;
-  border-bottom: 1px solid $organic-border-subtle;
+  justify-content: space-between;
+  padding: $spacing-xs $spacing-lg $spacing-sm;
   flex-shrink: 0;
   gap: $spacing-sm;
 }
 
-.page-qa__back-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background-color: $organic-primary-pale;
-  display: flex;
+.page-qa__context-badge {
+  display: inline-flex;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.page-qa__back-btn--pressed {
-  opacity: 0.6;
-}
-
-.page-qa__back-icon {
-  font-size: $font-size-lg;
-  color: $organic-text-primary;
-  line-height: 1;
-}
-
-.page-qa__header-info {
-  flex: 1;
+  gap: 6px;
   min-width: 0;
-}
-
-.page-qa__title {
-  font-size: $font-size-lg;
-  font-weight: $font-weight-semibold;
-  color: $organic-text-primary;
-  display: block;
+  flex: 1;
 }
 
 .page-qa__subtitle {
-  margin-top: 2px;
   font-size: $font-size-xs;
   color: $organic-text-secondary;
-  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -231,11 +204,11 @@
 }
 
 .page-qa__avatar--ai {
-  background-color: $organic-primary-main;
+  background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
 }
 
 .page-qa__avatar--user {
-  background-color: $organic-accent-peach;
+  background: linear-gradient(135deg, #E89F71, $organic-accent-peach);
 }
 
 .page-qa__avatar-icon {
@@ -263,8 +236,12 @@
 // ═══════════════════════════════════════════════════
 
 .page-qa__bubble {
-  padding: $spacing-sm + 2px $spacing-md;
+  display: inline-flex;
+  flex-direction: column;
+  padding: 10px 14px;
   border: 1px solid;
+  font-size: $font-size-sm;
+  line-height: 1.55;
   word-break: break-word;
 }
 
@@ -273,14 +250,15 @@
   background-color: #ffffff;
   border-color: $organic-border-light;
   border-radius: 16px 16px 16px 4px;
-  box-shadow: 0 2px 8px rgba(255, 181, 167, 0.12);
+  box-shadow: 0 2px 8px rgba(61, 51, 48, 0.05);
 }
 
-/* 用户气泡：渐变背景 + 右圆角 */
+/* 用户气泡：珊瑚渐变背景 + 右圆角 */
 .page-qa__bubble--user {
-  background: linear-gradient(135deg, $organic-primary-main, $organic-accent-peach);
-  border-color: $organic-border-accent;
+  background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
+  border-color: rgba(240, 147, 131, 0.45);
   border-radius: 16px 16px 4px 16px;
+  box-shadow: 0 3px 10px rgba(240, 147, 131, 0.24);
 }
 
 /* 失败状态：红色边框 + 浅红背景 */
@@ -481,13 +459,13 @@
 .page-qa__input-row {
   display: flex;
   flex-direction: row;
-  align-items: flex-end;
+  align-items: center;
   gap: $spacing-sm;
   background-color: $organic-bg-paper;
-  border: 1px solid $organic-border-default;
-  border-radius: $radius-cozy;
-  padding: $spacing-xs $spacing-sm;
-  box-shadow: 0 1px 4px rgba(74, 74, 74, 0.04);
+  border: 1px solid $organic-border-light;
+  border-radius: 22px;
+  padding: 6px 8px 6px 14px;
+  box-shadow: 0 4px 12px rgba(61, 51, 48, 0.05);
 }
 
 // ── Textarea ──
@@ -495,12 +473,12 @@
 .page-qa__textarea {
   flex: 1;
   width: 100%;
-  min-height: 36px;
+  min-height: 24px;
   max-height: 100px;
   font-size: $font-size-sm;
   color: $organic-text-primary;
-  line-height: 20px;
-  padding: $spacing-xs $spacing-sm;
+  line-height: 22px;
+  padding: 6px 4px;
   background: transparent;
   border: none;
 }
@@ -518,7 +496,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: $organic-primary-main;
+  background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
+  box-shadow: 0 3px 8px rgba(240, 147, 131, 0.28);
   flex-shrink: 0;
 }
 

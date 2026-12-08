@@ -6,6 +6,7 @@ import { updateProfile } from '@/services/api/auth';
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { OrganicCard } from '@/components/ui/OrganicCard';
 import { OrganicButton } from '@/components/ui/OrganicButton';
+import { OrganicIcon } from '@/components/ui/OrganicIcon';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { confirm } from '@/utils/feedback';
@@ -31,7 +32,7 @@ export default function Profile() {
 
   const avatarLetter = useMemo(() => {
     const name = user?.name?.trim();
-    return name && name.length > 0 ? name[0].toUpperCase() : '👤';
+    return name && name.length > 0 ? name[0].toUpperCase() : '';
   }, [user?.name]);
 
   const handleOpenNicknameEdit = () => {
@@ -77,12 +78,23 @@ export default function Profile() {
         <OrganicCard shadow>
           <View className="profile-top">
             <View className="avatar-wrap">
-              <Text className="avatar-text">{avatarLetter}</Text>
+              {avatarLetter ? (
+                <Text className="avatar-text">{avatarLetter}</Text>
+              ) : (
+                <OrganicIcon name="user" size={28} color="#FFFFFF" />
+              )}
             </View>
             <View className="profile-text">
-              <View className="nickname-row" onClick={handleOpenNicknameEdit}>
+              <View
+                className="nickname-row"
+                hoverClass="nickname-row--pressed"
+                onClick={handleOpenNicknameEdit}
+              >
                 <Text className="nickname">{displayName}</Text>
-                <Text className="edit-icon">✎</Text>
+                <View className="edit-pill">
+                  <OrganicIcon name="edit" size={12} color="#C96453" />
+                  <Text className="edit-pill-text">编辑</Text>
+                </View>
               </View>
               <Text className="phone">{phoneText}</Text>
             </View>
@@ -90,9 +102,15 @@ export default function Profile() {
         </OrganicCard>
 
         <OrganicCard shadow>
-          <View className="menu-item" onClick={handleChangePassword}>
+          <View
+            className="menu-item"
+            hoverClass="menu-item--pressed"
+            onClick={handleChangePassword}
+          >
             <View className="menu-left">
-              <View className="menu-icon">🔒</View>
+              <View className="menu-icon">
+                <OrganicIcon name="lock" size={16} color="#D96B58" />
+              </View>
               <Text className="menu-text">修改密码</Text>
             </View>
             <Text className="menu-arrow">›</Text>
@@ -100,10 +118,13 @@ export default function Profile() {
           {user?.role === 'admin' && (
             <View
               className="menu-item"
+              hoverClass="menu-item--pressed"
               onClick={() => Taro.navigateTo({ url: '/pages/admin-content/index' })}
             >
               <View className="menu-left">
-                <View className="menu-icon">📚</View>
+                <View className="menu-icon menu-icon--mint">
+                  <OrganicIcon name="book" size={16} color="#4E9466" />
+                </View>
                 <Text className="menu-text">内容管理</Text>
               </View>
               <Text className="menu-arrow">›</Text>
@@ -111,34 +132,52 @@ export default function Profile() {
           )}
           <View
             className="menu-item"
+            hoverClass="menu-item--pressed"
             onClick={() => Taro.navigateTo({ url: '/pages/terms/index' })}
           >
             <View className="menu-left">
-              <View className="menu-icon">📄</View>
+              <View className="menu-icon menu-icon--peach">
+                <OrganicIcon name="doc" size={16} color="#CF8246" />
+              </View>
               <Text className="menu-text">用户服务协议</Text>
             </View>
             <Text className="menu-arrow">›</Text>
           </View>
           <View
             className="menu-item"
+            hoverClass="menu-item--pressed"
             onClick={() => Taro.navigateTo({ url: '/pages/privacy/index' })}
           >
             <View className="menu-left">
-              <View className="menu-icon">🔐</View>
+              <View className="menu-icon menu-icon--sky">
+                <OrganicIcon name="shield" size={16} color="#4B89A6" />
+              </View>
               <Text className="menu-text">隐私政策</Text>
             </View>
             <Text className="menu-arrow">›</Text>
           </View>
-          <View className="menu-item" onClick={handleAbout}>
+          <View
+            className="menu-item"
+            hoverClass="menu-item--pressed"
+            onClick={handleAbout}
+          >
             <View className="menu-left">
-              <View className="menu-icon">ℹ️</View>
+              <View className="menu-icon">
+                <OrganicIcon name="info" size={16} color="#D96B58" />
+              </View>
               <Text className="menu-text">关于我们</Text>
             </View>
             <Text className="menu-arrow">›</Text>
           </View>
-          <View className="menu-item" onClick={handleLogout}>
+          <View
+            className="menu-item"
+            hoverClass="menu-item--pressed"
+            onClick={handleLogout}
+          >
             <View className="menu-left">
-              <View className="menu-icon">🚪</View>
+              <View className="menu-icon menu-icon--danger">
+                <OrganicIcon name="logout" size={16} color="#D64545" />
+              </View>
               <Text className="menu-text menu-text--danger">退出登录</Text>
             </View>
             <Text className="menu-arrow">›</Text>
@@ -175,7 +214,9 @@ export default function Profile() {
         title="关于我们"
       >
         <View className="about-modal-content">
-          <View className="about-logo">👶</View>
+          <View className="about-logo">
+            <OrganicIcon name="sprout" size={30} color="#D96B58" />
+          </View>
           <Text className="about-name">萌芽护航</Text>
           <Text className="about-version">版本 1.0.0</Text>
           <Text className="about-desc">

@@ -51,9 +51,12 @@
   }
 
   &__risk-pill {
-    padding: 4px $spacing-md;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
     border-radius: $radius-pill;
     flex-shrink: 0;
+    line-height: 1.25;
 
     &--success {
       background: $organic-accent-mint;
@@ -88,15 +91,19 @@
   }
 
   &__tag {
-    padding: 3px $spacing-sm;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
     border-radius: $radius-pill;
     background: $organic-primary-pale;
+    line-height: 1.25;
   }
 
   &__tag-text {
     font-size: $font-size-xs;
-    color: $organic-text-primary;
+    color: $organic-primary-text;
     font-weight: $font-weight-medium;
+    line-height: 1.25;
   }
 
   &__hero-actions {
@@ -108,15 +115,20 @@
 
   &__hero-btn {
     flex: 1;
-    padding: $spacing-sm $spacing-md;
-    border-radius: $radius-cozy;
+    height: 42px;
+    padding: 0 $spacing-md;
+    border-radius: $radius-pill;
     background: $organic-bg-cream;
     border: 1px solid $organic-border-light;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     text-align: center;
 
     &--primary {
-      background: $organic-primary-main;
-      border-color: $organic-primary-main;
+      background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
+      border-color: transparent;
+      box-shadow: 0 5px 12px rgba(240, 147, 131, 0.28);
     }
   }
 

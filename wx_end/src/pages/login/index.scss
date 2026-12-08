@@ -27,13 +27,13 @@
   &__app-name {
     font-size: 30px;
     font-weight: 700;
-    color: #FFB5A7;
+    color: $organic-primary-text;
     margin-bottom: 8px;
   }
 
   &__slogan {
     font-size: 13px;
-    color: #7A7A7A;
+    color: $organic-text-secondary;
   }
 
   // ---- Card Content ----
@@ -46,7 +46,7 @@
   &__card-title {
     font-size: 20px;
     font-weight: 600;
-    color: #4A4A4A;
+    color: $organic-text-primary;
     margin-bottom: 20px;
     text-align: center;
   }

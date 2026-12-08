@@ -54,8 +54,7 @@
 }
 
 .page-video-detail__scroll-body {
-  padding: 0 $spacing-lg;
-  padding-bottom: 80px;
+  padding: $spacing-sm $spacing-lg 80px;
 }
 
 // ── Loading State ──

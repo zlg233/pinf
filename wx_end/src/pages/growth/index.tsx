@@ -16,6 +16,7 @@ import { GrowthRecordList } from '@/components/growth/GrowthRecordList';
 import GrowthRecordModal from '@/components/home/GrowthRecordModal';
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { OrganicCard } from '@/components/ui/OrganicCard';
+import { OrganicIcon } from '@/components/ui/OrganicIcon';
 
 import { useBabyStore } from '@/store/babyStore';
 import { useGrowthStore } from '@/store/growthStore';
@@ -113,10 +114,6 @@ export default function GrowthPage() {
     }
   };
 
-  const handleGoBack = () => {
-    Taro.navigateBack();
-  };
-
   // ── 渲染 ──
   return (
     <OrganicBackground variant="morning">
@@ -128,28 +125,11 @@ export default function GrowthPage() {
         onRefresherRefresh={handleRefresh}
       >
         <View className="page-growth__scroll-inner">
-        {/* ════ 头部 ════ */}
-        <View className="page-growth__header">
-        <View
-          className="page-growth__back-btn"
-          onClick={handleGoBack}
-          hoverClass="page-growth__back-btn--pressed"
-        >
-          <Text className="page-growth__back-icon">{'\u2039'}</Text>
-        </View>
-        <Text className="page-growth__title">成长曲线</Text>
-        <View
-          className="page-growth__refresh-btn"
-          onClick={handleRefresh}
-          hoverClass="page-growth__refresh-btn--pressed"
-        >
-          <Text className="page-growth__refresh-icon">{'\u21BB'}</Text>
-        </View>
-      </View>
-
         {!currentBaby ? (
           <View className="page-growth__center">
-            <Text className="page-growth__center-icon">{'\u{1F476}'}</Text>
+            <View className="page-growth__center-icon-wrap">
+              <OrganicIcon name="sprout" size={34} color="#D96B58" />
+            </View>
             <Text className="page-growth__center-text">
               请先添加或选择宝宝
             </Text>
@@ -177,11 +157,11 @@ export default function GrowthPage() {
                 onClick={() => setViewMode('chart')}
                 hoverClass="page-growth__view-tab--pressed"
               >
-                <Text
-                  className={`page-growth__view-tab-icon${viewMode === 'chart' ? ' page-growth__view-tab-icon--active' : ''}`}
-                >
-                  {'\u{1F4CA}'}
-                </Text>
+                <OrganicIcon
+                  name="trend"
+                  size={15}
+                  color={viewMode === 'chart' ? '#C96453' : '#786B66'}
+                />
                 <Text
                   className={`page-growth__view-tab-text${viewMode === 'chart' ? ' page-growth__view-tab-text--active' : ''}`}
                 >
@@ -193,11 +173,11 @@ export default function GrowthPage() {
                 onClick={() => setViewMode('list')}
                 hoverClass="page-growth__view-tab--pressed"
               >
-                <Text
-                  className={`page-growth__view-tab-icon${viewMode === 'list' ? ' page-growth__view-tab-icon--active' : ''}`}
-                >
-                  {'\u{1F4CB}'}
-                </Text>
+                <OrganicIcon
+                  name="list"
+                  size={15}
+                  color={viewMode === 'list' ? '#C96453' : '#786B66'}
+                />
                 <Text
                   className={`page-growth__view-tab-text${viewMode === 'list' ? ' page-growth__view-tab-text--active' : ''}`}
                 >

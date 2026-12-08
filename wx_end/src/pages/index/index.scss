@@ -18,21 +18,22 @@
 
   &__greeting {
     position: relative;
-    min-height: 80px;
-    margin-bottom: $spacing-xl;
-    padding-top: 12px;
+    margin-bottom: $spacing-lg;
+    padding-top: $spacing-sm;
   }
 
   &__greeting-text {
-    font-size: $font-size-2xl;
+    display: block;
+    font-size: 26px;
     font-weight: $font-weight-bold;
     color: $organic-text-primary;
-    margin-bottom: $spacing-xs;
-    line-height: 1.2;
-    letter-spacing: -0.4px;
+    margin-bottom: 4px;
+    line-height: 1.25;
+    letter-spacing: -0.3px;
   }
 
   &__greeting-subtext {
+    display: block;
     font-size: $font-size-sm;
     color: $organic-text-secondary;
     line-height: 1.5;
@@ -62,26 +63,32 @@
 
   &__retry-text {
     font-size: $font-size-sm;
-    color: $organic-primary-main;
+    color: $organic-primary-text;
     font-weight: $font-weight-semibold;
   }
 
   // ===== Baby Card =====
   &__baby-card {
-    cursor: pointer;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
   }
 
   &__baby-info {
     display: flex;
     flex-direction: row;
     align-items: center;
+    flex: 1;
+    min-width: 0;
   }
 
   &__baby-avatar {
-    width: 56px;
-    height: 56px;
+    width: 54px;
+    height: 54px;
     border-radius: 50%;
-    background: $organic-primary-main;
+    background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
+    box-shadow: 0 4px 10px rgba(240, 147, 131, 0.28);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -98,43 +105,55 @@
   &__baby-details {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
 
   &__baby-name {
+    display: block;
     font-size: $font-size-md;
     font-weight: $font-weight-semibold;
     color: $organic-text-primary;
-    margin-bottom: 2px;
+    line-height: 1.3;
   }
 
   &__baby-age {
+    display: block;
     font-size: $font-size-sm;
     color: $organic-text-secondary;
-    margin-bottom: 2px;
+    line-height: 1.35;
   }
 
   &__baby-meta {
+    display: block;
     font-size: $font-size-xs;
     color: $organic-text-tertiary;
+    line-height: 1.35;
   }
 
   &__switch-indicator {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: $spacing-xs;
-    padding: $spacing-sm 0;
+    gap: 3px;
+    padding: 5px 10px;
+    border-radius: $radius-pill;
+    background: $organic-primary-pale;
     flex-shrink: 0;
+    margin-left: $spacing-sm;
   }
 
   &__switch-text {
-    font-size: $font-size-sm;
-    color: $organic-primary-main;
+    font-size: $font-size-xs;
+    font-weight: $font-weight-medium;
+    color: $organic-primary-text;
   }
 
   &__switch-arrow {
     font-size: $font-size-sm;
-    color: $organic-primary-main;
+    color: $organic-primary-text;
+    line-height: 1;
   }
 
   &__badges-container {
@@ -146,15 +165,19 @@
   }
 
   &__badge {
-    padding: $spacing-xs $spacing-md;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
     border-radius: $radius-pill;
     background: $organic-primary-pale;
+    line-height: 1.25;
   }
 
   &__badge-text {
     font-size: $font-size-xs;
-    color: $organic-text-primary;
-    font-weight: $font-weight-semibold;
+    color: $organic-primary-text;
+    font-weight: $font-weight-medium;
+    line-height: 1.25;
   }
 
   // ===== Add Baby Card =====
@@ -185,18 +208,24 @@
 
   &__add-baby-text {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
 
   &__add-baby-title {
+    display: block;
     font-size: $font-size-md;
     font-weight: $font-weight-semibold;
     color: $organic-text-primary;
-    margin-bottom: 2px;
+    line-height: 1.35;
   }
 
   &__add-baby-subtitle {
+    display: block;
     font-size: $font-size-sm;
     color: $organic-text-secondary;
+    line-height: 1.4;
   }
 
   // ===== Section Headers =====
@@ -209,16 +238,15 @@
   }
 
   &__section-title {
-    font-size: $font-size-lg;
+    font-size: $font-size-md;
     font-weight: $font-weight-semibold;
     color: $organic-text-primary;
-    line-height: 1.2;
-    letter-spacing: -0.3px;
+    line-height: 1.25;
   }
 
   &__section-link {
     font-size: $font-size-sm;
-    color: $organic-primary-main;
+    color: $organic-primary-text;
     font-weight: $font-weight-medium;
 
     &--pressed {
@@ -247,33 +275,37 @@
   }
 
   &__appointment-day {
-    font-size: $font-size-xl;
+    font-size: $font-size-lg;
     font-weight: $font-weight-bold;
-    color: $organic-primary-main;
-    line-height: 1.2;
+    color: $organic-primary-text;
+    line-height: 1.15;
   }
 
   &__appointment-month {
     font-size: $font-size-xs;
-    color: $organic-primary-main;
+    color: $organic-primary-text;
     line-height: 1.2;
   }
 
   &__appointment-info {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
 
   &__appointment-clinic {
+    display: block;
     font-size: $font-size-md;
     font-weight: $font-weight-medium;
     color: $organic-text-primary;
-    margin-bottom: 2px;
     line-height: 1.4;
     @include text-ellipsis;
   }
 
   &__appointment-department {
+    display: block;
     font-size: $font-size-sm;
     color: $organic-text-secondary;
     line-height: 1.3;
@@ -305,48 +337,50 @@
     font-weight: $font-weight-medium;
   }
 
-  // ===== Growth Preview =====
+  // ===== Growth Preview (no double padding inside OrganicCard!) =====
   &__growth-preview {
     padding: 0;
   }
 
   &__growth-preview-title {
-    font-size: $font-size-sm;
+    display: block;
+    font-size: $font-size-xs;
     font-weight: $font-weight-semibold;
     color: $organic-text-secondary;
-    margin-bottom: $spacing-md;
-    padding: 0 $spacing-lg;
-    padding-top: $spacing-lg;
+    margin-bottom: $spacing-sm;
   }
 
   &__growth-metrics {
     display: flex;
     flex-direction: row;
-    padding: 0 $spacing-lg;
-    padding-bottom: $spacing-md;
-    gap: $spacing-lg;
+    gap: $spacing-sm;
   }
 
   &__growth-metric {
     flex: 1;
+    background: $organic-bg-cream;
+    border: 1px solid $organic-border-subtle;
+    border-radius: 14px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
 
   &__growth-metric-label {
     font-size: $font-size-xs;
     color: $organic-text-secondary;
-    margin-bottom: $spacing-xs;
   }
 
   &__growth-metric-value {
-    font-size: $font-size-lg;
+    font-size: $font-size-md;
     font-weight: $font-weight-bold;
-    color: $organic-primary-main;
-    line-height: 1.3;
-    letter-spacing: -0.3px;
+    color: $organic-primary-text;
+    line-height: 1.25;
   }
 
   &__growth-metric-unit {
-    font-size: $font-size-sm;
+    font-size: $font-size-xs;
     color: $organic-text-secondary;
     font-weight: $font-weight-regular;
   }
@@ -356,51 +390,67 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: $spacing-3xl 0;
+    padding: $spacing-xl 0;
   }
 
   &__empty-text {
-    font-size: $font-size-md;
+    font-size: $font-size-base;
     font-weight: $font-weight-medium;
     color: $organic-text-primary;
     margin-bottom: $spacing-xs;
   }
 
   &__empty-subtext {
-    font-size: $font-size-sm;
+    font-size: $font-size-xs;
     color: $organic-text-secondary;
     text-align: center;
   }
 
-  // ===== Classroom =====
-  &__classroom-item {
-    width: 100%;
-    padding: $spacing-md;
-    border-radius: $radius-cozy;
-    background: $organic-bg-cream;
-    border: 1px solid $organic-border-light;
-    cursor: pointer;
-    box-sizing: border-box;
+  // ===== Classroom Banner =====
+  &__classroom-banner {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: $spacing-md;
   }
 
-  &__classroom-tag {
-    display: inline-block;
-    padding: 2px $spacing-sm;
-    border-radius: $radius-pill;
-    background: $organic-primary-pale;
-    margin-bottom: $spacing-xs;
+  &__classroom-icon-wrap {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: #EFF8F1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
   }
 
-  &__classroom-tag-text {
-    font-size: $font-size-xs;
-    color: $organic-text-primary;
-    font-weight: $font-weight-medium;
+  &__classroom-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
 
   &__classroom-title {
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
+    font-weight: $font-weight-semibold;
     color: $organic-text-primary;
+    line-height: 1.35;
+  }
+
+  &__classroom-subtitle {
+    font-size: $font-size-xs;
+    color: $organic-text-secondary;
     line-height: 1.4;
+  }
+
+  &__classroom-arrow {
+    font-size: $font-size-lg;
+    color: $organic-text-tertiary;
+    line-height: 1;
+    flex-shrink: 0;
   }
 
   // ===== Bottom Spacer =====
@@ -440,7 +490,7 @@
 
   &__baby-list-check {
     font-size: $font-size-md;
-    color: $organic-primary-main;
+    color: $organic-primary-text;
     font-weight: $font-weight-bold;
   }
 
@@ -452,14 +502,14 @@
     gap: $spacing-sm;
     padding: $spacing-md;
     border-radius: $radius-cozy;
-    border: 1px dashed $organic-primary-main;
+    border: 1px dashed $organic-primary-deep;
     cursor: pointer;
   }
 
   &__baby-list-add-text {
-    font-size: $font-size-md;
-    font-weight: $font-weight-medium;
-    color: $organic-primary-main;
+    font-size: $font-size-base;
+    font-weight: $font-weight-semibold;
+    color: $organic-primary-text;
   }
 
   // ===== Care Plan Home Summary =====
@@ -487,21 +537,28 @@
   }
 
   &__care-stage-tag {
-    padding: 2px $spacing-sm;
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
     border-radius: $radius-pill;
     background: $organic-primary-pale;
+    line-height: 1.25;
   }
 
   &__care-stage-text {
     font-size: 11px;
-    color: $organic-text-primary;
+    color: $organic-primary-text;
     font-weight: $font-weight-semibold;
+    line-height: 1.25;
   }
 
   &__care-risk {
-    padding: 3px $spacing-sm;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
     border-radius: $radius-pill;
     flex-shrink: 0;
+    line-height: 1.25;
 
     &--success {
       background: $organic-accent-mint;

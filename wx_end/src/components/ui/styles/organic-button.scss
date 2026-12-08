@@ -11,7 +11,7 @@
   border-radius: $radius-pill;
   border-width: 1px;
   border-style: solid;
-  border-color: $organic-border-default;
+  border-color: $organic-border-light;
   overflow: hidden;
   transition: transform 0.2s ease, opacity 0.2s ease;
   position: relative;
@@ -46,7 +46,9 @@
 
   // Primary: 珊瑚粉渐变
   &--primary {
-    background: linear-gradient(135deg, $organic-primary-main, $organic-primary-soft);
+    background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
+    border-color: rgba(240, 147, 131, 0.35);
+    box-shadow: 0 4px 12px rgba(240, 147, 131, 0.24);
 
     &:active {
       border-color: $organic-border-strong;
@@ -168,7 +170,7 @@
   padding: $spacing-sm $spacing-md;
   border-radius: $radius-pill;
   background: $organic-bg-paper;
-  border: 1px solid $organic-border-default;
+  border: 1px solid $organic-border-light;
   transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
 
   &:active {
@@ -181,8 +183,9 @@
   }
 
   &--active {
-    background: $organic-primary-main;
-    border-color: $organic-border-strong;
+    background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
+    border-color: rgba(240, 147, 131, 0.4);
+    box-shadow: 0 3px 10px rgba(240, 147, 131, 0.22);
 
     &:active {
       opacity: 0.9;

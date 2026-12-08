@@ -52,8 +52,7 @@
 }
 
 .page-article-detail__scroll-inner {
-  padding: 0 $spacing-lg;
-  padding-bottom: 80px;
+  padding: $spacing-sm $spacing-lg 80px;
 }
 
 // ── Loading State ──

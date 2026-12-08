@@ -16,6 +16,7 @@ import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { OrganicCard } from '@/components/ui/OrganicCard';
 import { OrganicButton } from '@/components/ui/OrganicButton';
 import { OrganicChipButton } from '@/components/ui/OrganicButton';
+import { OrganicIcon } from '@/components/ui/OrganicIcon';
 import { Input } from '@/components/ui/Input';
 import { useFeaturesStore } from '@/store/features';
 
@@ -466,32 +467,29 @@ export default function ClassroomPage() {
         onRefresherRefresh={handleRefresh}
       >
         <View className="page-classroom__inner">
-            {/* ──── Title row ──── */}
-            <View className="page-classroom__status-spacer" />
-            <View className="page-classroom__title-row">
-              <Text className="page-classroom__title">在线课堂</Text>
+            {/* ──── Search & Refresh Bar ──── */}
+            <View className="page-classroom__search-bar">
+              <View className="page-classroom__search-input">
+                <Input
+                  placeholder="搜索喂养、护理、随访科普..."
+                  containerStyle={{ marginBottom: 0 }}
+                  value={searchText}
+                  onInput={(e: { detail: { value: string } }) =>
+                    setSearchText(e.detail.value)
+                  }
+                  onConfirm={handleSearchSubmit}
+                  confirmType="search"
+                  leftIcon={<OrganicIcon name="search" size={16} color="#A3958F" />}
+                />
+              </View>
               <View
                 className="page-classroom__refresh-btn"
                 onClick={handleRefresh}
                 hoverClass="page-classroom__refresh-btn--pressed"
               >
-                <Text className="page-classroom__refresh-icon">{'\u{21BB}'}</Text>
-                <Text className="page-classroom__refresh-text">刷新</Text>
+                <OrganicIcon name="refresh" size={15} color="#786B66" />
               </View>
             </View>
-
-            {/* ──── Search ──── */}
-            <Input
-              placeholder="搜索文章"
-              containerStyle={{ marginTop: '12px', marginBottom: '4px' }}
-              value={searchText}
-              onInput={(e: { detail: { value: string } }) =>
-                setSearchText(e.detail.value)
-              }
-              onConfirm={handleSearchSubmit}
-              confirmType="search"
-              leftIcon={'\u{1F50D}'}
-            />
 
             {/* ──── Tab switches ──── */}
             <View className="page-classroom__category-row">
@@ -513,16 +511,24 @@ export default function ClassroomPage() {
 
             {/* 文章与视频共用同一套出院状态分类 */}
             {((activeTab === 'article' && articleEnabled) || (activeTab === 'video' && videoEnabled)) && (
-              <View className="page-classroom__category-row">
-                {ARTICLE_CATEGORY_OPTIONS.map((option) => (
-                  <OrganicChipButton
-                    key={option.value || 'all'}
-                    label={option.label}
-                    active={activeCategory === option.value}
-                    onPress={() => handleCategoryChange(option.value)}
-                  />
-                ))}
-              </View>
+              <ScrollView
+                className="page-classroom__stage-scroll"
+                scrollX
+                enhanced
+                showScrollbar={false}
+              >
+                <View className="page-classroom__stage-row">
+                  {ARTICLE_CATEGORY_OPTIONS.map((option) => (
+                    <View key={option.value || 'all'} className="page-classroom__stage-item">
+                      <OrganicChipButton
+                        label={option.label}
+                        active={activeCategory === option.value}
+                        onPress={() => handleCategoryChange(option.value)}
+                      />
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>
             )}
 
             {/* ──── Error banner ──── */}
@@ -569,8 +575,8 @@ export default function ClassroomPage() {
                 {displayItems.map((item) => (
                   <OrganicCard
                     key={`${item.kind}-${item.data.id}`}
-                    shadow={false}
-                    style={{ paddingTop: 8, paddingBottom: 8 }}
+                    shadow
+                    style={{ paddingTop: 4, paddingBottom: 4 }}
                   >
                     <View
                       className="page-classroom__article-pressable"
@@ -586,10 +592,14 @@ export default function ClassroomPage() {
                           lazyLoad
                         />
                       ) : (
-                        <View className="page-classroom__article-thumb page-classroom__thumb-center">
-                          <Text className="page-classroom__thumb-icon">
-                            {item.kind === 'video' ? '\u{25B6}' : '\u{1F4D6}'}
-                          </Text>
+                        <View
+                          className={`page-classroom__article-thumb page-classroom__thumb-center${item.kind === 'video' ? ' page-classroom__article-thumb--video' : ''}`}
+                        >
+                          <OrganicIcon
+                            name={item.kind === 'video' ? 'play' : 'book'}
+                            size={22}
+                            color={item.kind === 'video' ? '#4B89A6' : '#D96B58'}
+                          />
                         </View>
                       )}
 
