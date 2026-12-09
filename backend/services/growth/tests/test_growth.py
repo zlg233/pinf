@@ -19,7 +19,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from services.growth import cleaning, forecast, risk, standards, validation  # noqa: E402
-from services.growth import care_bridge, feeding_context  # noqa: E402
+from services.growth import care_bridge, feeding_context, notify  # noqa: E402
 from services.growth.alerts import MetricPoint, evaluate  # noqa: E402
 from services.growth.rules import AlertRules  # noqa: E402
 from services.growth.service import evaluate_baby  # noqa: E402
@@ -546,6 +546,61 @@ def test_coverage_clean_when_all_in_range():
         records=_healthy_records(), with_narrative=False, now=NOW,
     )
     assert result["coverage"]["partial"] is False
+
+
+# ---------------------------------------------------------------------------
+# 11. 预警推送适配
+# ---------------------------------------------------------------------------
+
+def test_notify_skips_green():
+    assert notify.build_alert_notification(
+        baby_id=1, baby_name="小满", alert={"level": "green"}) is None
+
+
+def test_notify_red_is_immediate():
+    p = notify.build_alert_notification(
+        baby_id=1, baby_name="小满",
+        alert={"level": "red", "reasons": [{"title": "体重增速严重不足"}]},
+        risk={"label": "高风险"}, now=datetime(2026, 12, 9, 10, 0),
+    )
+    assert p.channel == "immediate"
+    assert p.scheduled_at is None
+    assert "高风险" in p.body
+
+
+def test_notify_orange_is_scheduled_same_day():
+    p = notify.build_alert_notification(
+        baby_id=1, baby_name="小满",
+        alert={"level": "orange", "reasons": [{"title": "体重增速不足"}]},
+        now=datetime(2026, 12, 9, 10, 0),
+    )
+    assert p.channel == "same_day"
+    assert p.scheduled_at.startswith("2026-12-09T11:00")
+
+
+def test_notify_clips_wechat_field_length():
+    """微信 thing 字段超 20 字会被整条拒收，这里必须截断。"""
+    long_title = "体重" * 20
+    p = notify.build_alert_notification(
+        baby_id=1, baby_name="小满", alert={"level": "red", "reasons": [{"title": long_title}]}
+    )
+    assert len(p.data["thing3"]) <= notify.THING_MAX
+    assert len(p.data["phrase2"]) <= notify.PHRASE_MAX
+
+
+def test_notify_dedupe_key_includes_date():
+    p = notify.build_alert_notification(
+        baby_id=1, baby_name="小满", alert={"level": "red", "reasons": [{"title": "x"}]},
+        now=datetime(2026, 12, 9, 10, 0),
+    )
+    assert p.dedupe_key == "growth_alert:1:red:2026-12-09"
+
+
+def test_should_push_only_on_escalation():
+    assert notify.should_push(None, "yellow") is True
+    assert notify.should_push("orange", "red") is True
+    assert notify.should_push("orange", "yellow") is False
+    assert notify.should_push("red", "red") is False
 
 
 # ---------------------------------------------------------------------------

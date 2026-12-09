@@ -1,0 +1,6 @@
+﻿standard,metric,gender,x,L,M,S
+fenton,weight,male,23,0.12,560,0.13
+fenton,weight,male,30,0.02,1400,0.10
+fenton,weight,male,40,0.03,3500,0.10
+fenton,height,male,40,1.00,50.5,0.049
+fenton,head,male,40,1.00,35.0,0.054
