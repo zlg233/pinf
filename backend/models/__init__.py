@@ -6,6 +6,8 @@ db = SQLAlchemy()
 from .user import User
 from .baby import Baby
 from .growth import GrowthRecord
+from .feeding_log import FeedingLog
+from .development_assessment import DevelopmentAssessment
 from .content import Article
 from .video import Video
 from .appointment import Appointment

@@ -251,6 +251,59 @@ _MIGRATIONS = [
         "id": "2026_12_09_add_attempts_to_verification_codes",
         "sql": "ALTER TABLE verification_codes ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0",
     },
+    {
+        "id": "2026_12_09_create_feeding_logs",
+        "sql": (
+            "CREATE TABLE IF NOT EXISTS feeding_logs ("
+            "id SERIAL PRIMARY KEY,"
+            "baby_id INTEGER NOT NULL,"
+            "user_id INTEGER NOT NULL,"
+            "record_date DATE NOT NULL,"
+            "feed_type VARCHAR(20),"
+            "total_volume_ml DOUBLE PRECISION,"
+            "feed_count INTEGER,"
+            "breast_duration_min INTEGER,"
+            "refusal BOOLEAN NOT NULL DEFAULT FALSE,"
+            "choking BOOLEAN NOT NULL DEFAULT FALSE,"
+            "vomiting_count INTEGER NOT NULL DEFAULT 0,"
+            "poor_feeding BOOLEAN NOT NULL DEFAULT FALSE,"
+            "note TEXT,"
+            "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
+            "FOREIGN KEY (baby_id) REFERENCES babies(id),"
+            "FOREIGN KEY (user_id) REFERENCES users(id)"
+            ")"
+        ),
+    },
+    {
+        "id": "2026_12_09_index_feeding_logs_baby_date",
+        "sql": "CREATE INDEX IF NOT EXISTS ix_feeding_baby_date ON feeding_logs(baby_id, record_date)",
+    },
+    {
+        "id": "2026_12_09_create_development_assessments",
+        "sql": (
+            "CREATE TABLE IF NOT EXISTS development_assessments ("
+            "id SERIAL PRIMARY KEY,"
+            "baby_id INTEGER NOT NULL,"
+            "user_id INTEGER NOT NULL,"
+            "assessed_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,"
+            "corrected_age_months DOUBLE PRECISION,"
+            "motor_delay BOOLEAN NOT NULL DEFAULT FALSE,"
+            "fine_motor_delay BOOLEAN NOT NULL DEFAULT FALSE,"
+            "language_delay BOOLEAN NOT NULL DEFAULT FALSE,"
+            "social_delay BOOLEAN NOT NULL DEFAULT FALSE,"
+            "abnormal_signs BOOLEAN NOT NULL DEFAULT FALSE,"
+            "assessed_by VARCHAR(50),"
+            "note TEXT,"
+            "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
+            "FOREIGN KEY (baby_id) REFERENCES babies(id),"
+            "FOREIGN KEY (user_id) REFERENCES users(id)"
+            ")"
+        ),
+    },
+    {
+        "id": "2026_12_09_index_development_baby_time",
+        "sql": "CREATE INDEX IF NOT EXISTS ix_development_baby_time ON development_assessments(baby_id, assessed_at)",
+    },
 ]
 
 

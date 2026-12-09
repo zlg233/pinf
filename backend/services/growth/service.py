@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Iterable, Literal
 
-from . import alerts, cleaning, forecast, llm, risk, standards, validation
+from . import alerts, cleaning, feeding_context, forecast, llm, risk, standards, validation
 from .age import BabyProfile, current_age, record_age, resolve_prematurity, choose_standard
 from .rules import LEVEL_LABEL, AlertRules
 
@@ -116,6 +116,8 @@ def evaluate_baby(
     due_date: date | datetime | None = None,
     feeding: dict | None = None,
     development: dict | None = None,
+    feeding_logs: Iterable[dict] | None = None,
+    development_assessments: Iterable[dict] | None = None,
     rules: AlertRules | None = None,
     horizon_weeks: int = 4,
     with_narrative: bool = True,
@@ -168,10 +170,21 @@ def evaluate_baby(
     alert = alerts.evaluate(points_by_metric, rules, forecasts, now=now)
 
     # ---- 6. 综合风险 ----
-    feeding_ctx = risk.FeedingContext(**{k: v for k, v in (feeding or {}).items() if k in risk.FeedingContext.__dataclass_fields__})
-    dev_ctx = risk.DevelopmentContext(**{k: v for k, v in (development or {}).items() if k in risk.DevelopmentContext.__dataclass_fields__})
+    # 优先级：人工显式传入 > 由喂养日记/发育评估自动聚合 > 无（不参与打分）
+    latest_weight = None
+    for p in reversed(points_by_metric.get("weight", [])):
+        if p.usable and p.z is not None:
+            latest_weight = p.value
+            break
+
+    feeding_ctx, feeding_evidence, feeding_source = _resolve_feeding(
+        feeding, feeding_logs, now, latest_weight
+    )
+    dev_ctx, dev_evidence, dev_source = _resolve_development(development, development_assessments, now)
+
     risk_result = risk.assess_risk(alert.level, feeding_ctx, dev_ctx)
-    actions = alerts.actions_for(alert, has_feeding_flag=bool(feeding) and feeding_ctx.score()[0] > 0)
+    has_feeding_flag = feeding_ctx is not None and feeding_ctx.score()[0] > 0
+    actions = alerts.actions_for(alert, has_feeding_flag=has_feeding_flag)
 
     # ---- 7. 组装指标快照 ----
     metrics: dict[str, dict] = {}
@@ -233,9 +246,15 @@ def evaluate_baby(
         "cleaning": clean.to_dict()["stats"],
         "dataIssues": [i.to_dict() for i in clean.issues],
         "metrics": metrics,
+        "coverage": _coverage(points_by_metric, standard, baby.gender_key,
+                              "week" if standard == "fenton" else "month"),
         "alert": alert.to_dict(),
         "forecast": forecasts,
         "risk": risk_result.to_dict(),
+        "context": {
+            "feeding": {"source": feeding_source, "evidence": feeding_evidence},
+            "development": {"source": dev_source, "evidence": dev_evidence},
+        },
         "actions": actions,
         "charts": {
             m: _chart_curves(standard, baby.gender_key, m, *_chart_window(points_by_metric[m]))
@@ -249,6 +268,85 @@ def evaluate_baby(
     if with_narrative:
         result["narrative"] = llm.narrate(llm.build_facts(result))
     return result
+
+
+def _coverage(points_by_metric, standard: str, gender: str, axis_unit: str) -> dict:
+    """把「标准覆盖到哪」说清楚。
+
+    以前 WHO 只到 36 月这件事是隐性的：超范围的点被悄悄剔出分级，接口只给了一个
+    `out_of_standard` 标记。护理端看到「正常」并不知道有一半数据根本没参与判定。
+    这里把它变成结构化的状态，前端可以直接提示「本指标有 N 条超出覆盖范围」。
+    """
+    unit_cn = "周" if axis_unit == "week" else "月"
+    ranges = {}
+    for metric in METRICS:
+        lo, hi = standards.standard_range(standard, metric, gender)  # type: ignore[arg-type]
+        ranges[metric] = {
+            "label": METRIC_CN[metric],
+            "min": lo,
+            "max": hi,
+            "unit": unit_cn,
+            "rangeText": f"{lo:g}~{hi:g} {unit_cn}",
+        }
+
+    by_metric = {}
+    warnings = []
+    for metric, pts in points_by_metric.items():
+        out = [p for p in pts if "out_of_standard" in p.flags]
+        covered = len(pts) - len(out)
+        by_metric[metric] = {
+            "total": len(pts),
+            "covered": covered,
+            "outOfCoverage": len(out),
+            "outOfCoverageDates": [p.recorded_at.strftime("%Y-%m-%d") for p in out][:10],
+        }
+        if out:
+            warnings.append(
+                f"{METRIC_CN[metric]}有 {len(out)} 条记录超出标准覆盖范围"
+                f"（{ranges[metric]['rangeText']}），未参与 Z 分数与分级判定"
+            )
+
+    return {
+        "standard": standard,
+        "axisUnit": axis_unit,
+        "ranges": ranges,
+        "byMetric": by_metric,
+        "warnings": warnings,
+        "partial": bool(warnings),
+    }
+
+
+def _resolve_feeding(explicit, logs, now, latest_weight):
+    """返回 (上下文, 证据, 来源)。人工传参优先，其次自动聚合，都没有则不参与打分。"""
+    if explicit:
+        fields = risk.FeedingContext.__dataclass_fields__
+        return risk.FeedingContext(**{k: v for k, v in explicit.items() if k in fields}), {}, "manual"
+
+    if logs:
+        ctx, evidence = feeding_context.build_feeding_context(
+            logs, reference_date=now.date(), latest_weight_kg=latest_weight
+        )
+        if ctx is not None:
+            return ctx, evidence, "auto"
+        return None, evidence or {}, "none"
+
+    return None, {}, "none"
+
+
+def _resolve_development(explicit, assessments, now):
+    if explicit:
+        fields = risk.DevelopmentContext.__dataclass_fields__
+        return risk.DevelopmentContext(**{k: v for k, v in explicit.items() if k in fields}), {}, "manual"
+
+    if assessments:
+        ctx, evidence = feeding_context.build_development_context(
+            assessments, reference_date=now.date()
+        )
+        if ctx is not None:
+            return ctx, evidence, "auto"
+        return None, evidence or {}, "none"
+
+    return None, {}, "none"
 
 
 def _chart_window(points: list[alerts.MetricPoint]) -> tuple[float, float]:

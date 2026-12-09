@@ -13,12 +13,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 
 from models import db
 from models.baby import Baby
+from models.development_assessment import DevelopmentAssessment
+from models.feeding_log import FeedingLog
 from models.growth import GrowthRecord
 from services.growth import AlertRules, evaluate_baby, validation
 from utils.auth import token_required
@@ -68,12 +70,39 @@ def _body_context() -> dict:
         out[key] = {k: v for k, v in raw.items() if k in allowed} if isinstance(raw, dict) else {}
     out["with_narrative"] = bool(body.get("withNarrative", False))
     out["horizon_weeks"] = int(body.get("horizonWeeks", 4) or 4)
+    # 默认从库里自动读喂养日记与发育评估；显式关闭可只按「调用方传的上下文」评估
+    out["use_stored_context"] = bool(body.get("useStoredContext", True))
     rules = body.get("rules")
     out["rules"] = AlertRules.from_dict(rules) if isinstance(rules, dict) else None
     return out
 
 
+def _stored_context(baby_id: int, days: int = 30) -> tuple[list[dict], list[dict]]:
+    """取最近 N 天的喂养日记与最近若干次发育评估，转成纯字典交给聚合层。"""
+    try:
+        since = date.today() - timedelta(days=days)
+        logs = (
+            FeedingLog.query.filter_by(baby_id=baby_id)
+            .filter(FeedingLog.record_date >= since)
+            .order_by(FeedingLog.record_date.asc())
+            .all()
+        )
+        devs = (
+            DevelopmentAssessment.query.filter_by(baby_id=baby_id)
+            .order_by(DevelopmentAssessment.assessed_at.desc())
+            .limit(10)
+            .all()
+        )
+        return [x.to_dict() for x in logs], [x.to_dict() for x in devs]
+    except Exception:  # pragma: no cover - 上下文读不到不应让整次评估失败
+        db.session.rollback()
+        return [], []
+
+
 def _evaluate_from_db(baby: Baby, ctx: dict, now: datetime | None = None) -> dict:
+    feeding_logs, dev_assessments = (
+        _stored_context(baby.id) if ctx.get("use_stored_context", True) else ([], [])
+    )
     return evaluate_baby(
         birthday=baby.birthday,
         gender=baby.gender or "男",
@@ -82,6 +111,8 @@ def _evaluate_from_db(baby: Baby, ctx: dict, now: datetime | None = None) -> dic
         records=_records_payload(baby.id),
         feeding=ctx["feeding"],
         development=ctx["development"],
+        feeding_logs=feeding_logs,
+        development_assessments=dev_assessments,
         rules=ctx["rules"],
         horizon_weeks=ctx["horizon_weeks"],
         with_narrative=ctx["with_narrative"],
