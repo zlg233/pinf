@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .lms_data import LMS_TABLE
+from .standards import LMS_TABLE, OVERRIDE_META
 
 Severity = str  # "error" | "warning"
 
@@ -135,4 +135,6 @@ def summary() -> dict:
             "issueCount": len(issues),
             "issues": issues,
         }
+    if OVERRIDE_META:
+        out["override"] = dict(OVERRIDE_META)
     return out

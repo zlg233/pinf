@@ -53,6 +53,10 @@ HTTP 接口见 `routes/growth_alert.py`：
 | `llm.py` | 把结构化结论翻译成家长/护士可读文案，失败自动降级 |
 | `rules.py` | 全部阈值，供儿科调整 |
 | `validation.py` | 生长标准数据锚点自检 |
+| `feeding_context.py` | 喂养日记聚合（连续喂养困难天数、每公斤日奶量对比） |
+| `care_bridge.py` | 与个性化照护计划的等级合并、色卡统一、数据回流 |
+| `notify.py` | 三级预警 → 推送载荷（优先级、微信字段截断、去重键） |
+| `lms_override.py` | 儿科校对后的 LMS 覆盖表（不存在则用内置表） |
 | `lms_data.py` | 由 `scripts/sync_lms_from_ts.py` 从前端 TS 数据自动生成，勿手改 |
 
 ## 三级预警规则清单
@@ -77,18 +81,56 @@ HTTP 接口见 `routes/growth_alert.py`：
 整体等级取所有触发项中的最高级。阈值全部在 `rules.py`，可通过
 `AlertRules.from_dict()` 覆盖，不需要改代码。
 
+## 喂养与发育数据
+
+原先风险识别里「喂养」「发育」两个入参是空的，只能由调用方手工传布尔值。现在护理端
+按天记喂养日记、按次录发育评估，聚合由 `feeding_context.py` 完成：
+
+- **连续喂养困难天数**：从最近一天往前逐日回溯，遇无记录即中断
+- **奶量与生长不匹配**：用「实际每公斤日奶量」对比 150 ml/(kg·d)，低于 80% 判定
+- **拒奶 / 呛奶**：要求窗口内出现 ≥2 天，单次不算异常
+- **数据陈旧**：最后一次记录超过一个窗口时锚定在该日，并标注 `stale`
+
+接口：`POST /api/babies/{id}/feeding`（同日覆盖）、`POST /api/babies/{id}/development`。
+
+## 与照护计划的风险等级打通
+
+`utils/care_plan_engine.py` 自带一套 `risk_level`，判的是近况自查（体温/呼吸/精神/奶量）；
+本模块判的是纵向生长（Z/速度/跨线）。两边各自都成立，但对外都叫「风险等级」，
+会出现同一孩子两边不同色。`care_bridge.merge_levels()` 取较严重者作为对外唯一等级，
+保留双方原始等级与分歧原因，并统一色卡。**不修改照护计划任何代码**，零回归风险。
+
 ## 两个已知限制
 
 1. **仓库内置的 Fenton LMS 参数有量级错误**（40 周男婴体重中位数被写成 1677 g，
    实际约 3500 g）。`validation.py` 用锚点自检拦截，检测到问题时自动降级为
    WHO + 矫正月龄。数据修好后自检通过，会自动切回 Fenton。
-2. **WHO 表只覆盖 0~36 月**。超出的记录保留原始值但不参与 Z 分级。
+2. **WHO 表只覆盖 0~36 月**。超出部分不再静默丢弃，而是通过 `coverage` 字段显式返回
+   「哪个指标有几条未参与分级」，前端可以直接提示。
+
+## 数据修复通道
+
+儿科提供 Fenton 2013 原表后：
+
+```bash
+python scripts/fenton_repair.py --emit-template          # 取 CSV 模板
+python scripts/fenton_repair.py --csv xxx.csv --dry-run  # 用 4 个锚点校验
+python scripts/fenton_repair.py --csv xxx.csv            # 通过后写入覆盖表
+```
+
+自检通过即自动切回 Fenton，不需改代码；删除 `lms_override.py` 即回退。
+需求说明见 `docs/specs/生长曲线数据需求说明.md`。
 
 ## 测试
 
 ```bash
 cd backend
-python services/growth/tests/test_growth.py     # 无需 pytest
-# 或
-python -m pytest services/growth/tests -v
+python services/growth/tests/test_growth.py     # 60 项，无需 pytest
+python -m pytest                                 # 全库 318 项
+```
+
+前端领域层（Z 分数 / SD 参考线 / 色卡，与后端算法同源）：
+
+```bash
+node --experimental-strip-types scripts/check_growth_metrics.ts
 ```

@@ -23,6 +23,21 @@ from typing import Iterable, Literal, Sequence
 
 from .lms_data import LMS_TABLE, STANDARD_VALUE_UNIT
 
+# 允许用一份「人工校对过的」LMS 表覆盖内置数据。
+#
+# 起因：内置的 Fenton 参数与公认参考值不符（40 周男婴体重中位数写成 1677g，
+# 应约 3500g）。医学数据不能由工程侧猜，所以在拿到儿科给的 Fenton 2013 原表之前，
+# 系统自动降级为 WHO + 矫正月龄；拿到之后把表放进 lms_override.py，
+# 这里会优先生效，自检通过即自动切回 Fenton，不需要改任何代码。
+try:  # pragma: no cover - 覆盖文件按需存在
+    from .lms_override import LMS_TABLE_OVERRIDE, OVERRIDE_META
+except ImportError:  # pragma: no cover
+    LMS_TABLE_OVERRIDE = {}
+    OVERRIDE_META = {}
+
+if LMS_TABLE_OVERRIDE:
+    LMS_TABLE = {**LMS_TABLE, **LMS_TABLE_OVERRIDE}
+
 Standard = Literal["who", "fenton"]
 Metric = Literal["weight", "height", "head"]
 Gender = Literal["male", "female"]
