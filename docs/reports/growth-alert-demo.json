@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T18:44:04",
+  "generatedAt": "2026-12-09T21:48:29",
   "cases": [
     {
       "case": {
@@ -366,6 +366,55 @@
             "trend": "平稳"
           }
         },
+        "coverage": {
+          "standard": "who",
+          "axisUnit": "month",
+          "ranges": {
+            "weight": {
+              "label": "体重",
+              "min": 0.0,
+              "max": 36.0,
+              "unit": "月",
+              "rangeText": "0~36 月"
+            },
+            "height": {
+              "label": "身长/身高",
+              "min": 0.0,
+              "max": 36.0,
+              "unit": "月",
+              "rangeText": "0~36 月"
+            },
+            "head": {
+              "label": "头围",
+              "min": 0.0,
+              "max": 36.0,
+              "unit": "月",
+              "rangeText": "0~36 月"
+            }
+          },
+          "byMetric": {
+            "weight": {
+              "total": 9,
+              "covered": 9,
+              "outOfCoverage": 0,
+              "outOfCoverageDates": []
+            },
+            "height": {
+              "total": 9,
+              "covered": 9,
+              "outOfCoverage": 0,
+              "outOfCoverageDates": []
+            },
+            "head": {
+              "total": 9,
+              "covered": 9,
+              "outOfCoverage": 0,
+              "outOfCoverageDates": []
+            }
+          },
+          "warnings": [],
+          "partial": false
+        },
         "alert": {
           "level": "green",
           "levelLabel": "正常",
@@ -573,6 +622,16 @@
           "explanation": "生长、喂养、发育三方面均未见明确风险信号，按常规随访节奏管理",
           "evidence": [],
           "growthAlertLevel": "green"
+        },
+        "context": {
+          "feeding": {
+            "source": "manual",
+            "evidence": {}
+          },
+          "development": {
+            "source": "none",
+            "evidence": {}
+          }
         },
         "actions": [
           {
@@ -3114,6 +3173,55 @@
             "trend": "下降"
           }
         },
+        "coverage": {
+          "standard": "who",
+          "axisUnit": "month",
+          "ranges": {
+            "weight": {
+              "label": "体重",
+              "min": 0.0,
+              "max": 36.0,
+              "unit": "月",
+              "rangeText": "0~36 月"
+            },
+            "height": {
+              "label": "身长/身高",
+              "min": 0.0,
+              "max": 36.0,
+              "unit": "月",
+              "rangeText": "0~36 月"
+            },
+            "head": {
+              "label": "头围",
+              "min": 0.0,
+              "max": 36.0,
+              "unit": "月",
+              "rangeText": "0~36 月"
+            }
+          },
+          "byMetric": {
+            "weight": {
+              "total": 9,
+              "covered": 9,
+              "outOfCoverage": 0,
+              "outOfCoverageDates": []
+            },
+            "height": {
+              "total": 9,
+              "covered": 9,
+              "outOfCoverage": 0,
+              "outOfCoverageDates": []
+            },
+            "head": {
+              "total": 9,
+              "covered": 9,
+              "outOfCoverage": 0,
+              "outOfCoverageDates": []
+            }
+          },
+          "warnings": [],
+          "partial": false
+        },
         "alert": {
           "level": "red",
           "levelLabel": "红色预警",
@@ -3483,6 +3591,16 @@
             "奶量与生长不匹配"
           ],
           "growthAlertLevel": "red"
+        },
+        "context": {
+          "feeding": {
+            "source": "manual",
+            "evidence": {}
+          },
+          "development": {
+            "source": "none",
+            "evidence": {}
+          }
         },
         "actions": [
           {
@@ -5713,21 +5831,21 @@
         "cleaning": {
           "rawRecords": 33,
           "keptRecords": 27,
-          "droppedRecords": 4,
+          "droppedRecords": 3,
           "byMetric": {
             "weight": 9,
             "height": 10,
             "head": 8
           },
-          "convertedRecords": 1,
+          "convertedRecords": 2,
           "issueCount": 7
         },
         "dataIssues": [
           {
-            "code": "IMPLAUSIBLE_RANGE",
-            "level": "error",
+            "code": "UNIT_CONVERTED",
+            "level": "info",
             "metric": "weight",
-            "message": "数值 6850kg 超出 0.3~40kg 的可信区间，已剔除并待人工复核",
+            "message": "单位已从 kg 折算为 kg：6850 → 6.85",
             "recordId": 900,
             "recordedAt": "2026-11-28T09:00:00"
           },
@@ -5759,7 +5877,7 @@
             "code": "DUPLICATE_MERGED",
             "level": "info",
             "metric": "weight",
-            "message": "2026-11-28 附近有 2 条重复记录，已合并为 6.85kg",
+            "message": "2026-11-28 附近有 3 条重复记录，已合并为 6.85kg",
             "recordId": 25,
             "recordedAt": "2026-11-28T00:00:00"
           },
@@ -6099,6 +6217,55 @@
             "trend": "平稳"
           }
         },
+        "coverage": {
+          "standard": "who",
+          "axisUnit": "month",
+          "ranges": {
+            "weight": {
+              "label": "体重",
+              "min": 0.0,
+              "max": 36.0,
+              "unit": "月",
+              "rangeText": "0~36 月"
+            },
+            "height": {
+              "label": "身长/身高",
+              "min": 0.0,
+              "max": 36.0,
+              "unit": "月",
+              "rangeText": "0~36 月"
+            },
+            "head": {
+              "label": "头围",
+              "min": 0.0,
+              "max": 36.0,
+              "unit": "月",
+              "rangeText": "0~36 月"
+            }
+          },
+          "byMetric": {
+            "weight": {
+              "total": 9,
+              "covered": 9,
+              "outOfCoverage": 0,
+              "outOfCoverageDates": []
+            },
+            "height": {
+              "total": 10,
+              "covered": 10,
+              "outOfCoverage": 0,
+              "outOfCoverageDates": []
+            },
+            "head": {
+              "total": 8,
+              "covered": 8,
+              "outOfCoverage": 0,
+              "outOfCoverageDates": []
+            }
+          },
+          "warnings": [],
+          "partial": false
+        },
         "alert": {
           "level": "green",
           "levelLabel": "正常",
@@ -6306,6 +6473,16 @@
           "explanation": "生长、喂养、发育三方面均未见明确风险信号，按常规随访节奏管理",
           "evidence": [],
           "growthAlertLevel": "green"
+        },
+        "context": {
+          "feeding": {
+            "source": "manual",
+            "evidence": {}
+          },
+          "development": {
+            "source": "none",
+            "evidence": {}
+          }
         },
         "actions": [
           {
