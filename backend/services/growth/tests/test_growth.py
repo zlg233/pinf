@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[3]
@@ -19,6 +19,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from services.growth import cleaning, forecast, risk, standards, validation  # noqa: E402
+from services.growth import care_bridge, feeding_context  # noqa: E402
 from services.growth.alerts import MetricPoint, evaluate  # noqa: E402
 from services.growth.rules import AlertRules  # noqa: E402
 from services.growth.service import evaluate_baby  # noqa: E402
@@ -373,6 +374,178 @@ def test_narrative_falls_back_without_key(monkeypatch=None):
     finally:
         if old is not None:
             os.environ["DEEPSEEK_API_KEY"] = old
+
+
+# ---------------------------------------------------------------------------
+# 8. 喂养日记聚合
+# ---------------------------------------------------------------------------
+
+def _feed_log(day_offset: int, ref: datetime, **kw) -> dict:
+    base = {
+        "recordDate": (ref.date() - timedelta(days=day_offset)).isoformat(),
+        "poorFeeding": False, "refusal": False, "choking": False,
+        "vomitingCount": 0, "totalVolumeMl": None,
+    }
+    base.update(kw)
+    return base
+
+
+def test_feeding_aggregates_consecutive_poor_days():
+    ref = datetime(2026, 12, 1)
+    logs = [_feed_log(i, ref, poorFeeding=True) for i in range(5)]
+    ctx, ev = feeding_context.build_feeding_context(logs, reference_date=ref.date(), latest_weight_kg=5.0)
+    assert ctx.poor_feeding_days == 5
+    assert ev["consecutivePoorFeedingDays"] == 5
+
+
+def test_feeding_single_refusal_not_counted():
+    """偶发一次拒奶属正常波动，要求两天以上才计入。"""
+    ref = datetime(2026, 12, 1)
+    logs = [_feed_log(1, ref, refusal=True), _feed_log(2, ref)]
+    ctx, _ = feeding_context.build_feeding_context(logs, reference_date=ref.date(), latest_weight_kg=5.0)
+    assert ctx.breast_refusal is False
+
+    logs.append(_feed_log(3, ref, refusal=True))
+    ctx, _ = feeding_context.build_feeding_context(logs, reference_date=ref.date(), latest_weight_kg=5.0)
+    assert ctx.breast_refusal is True
+
+
+def test_feeding_flags_intake_mismatch_by_weight():
+    """5kg 的宝宝期望 750ml/日，实测 470ml（63%）应判为奶量与生长不匹配。"""
+    ref = datetime(2026, 12, 1)
+    logs = [_feed_log(i, ref, totalVolumeMl=470) for i in range(5)]
+    ctx, ev = feeding_context.build_feeding_context(logs, reference_date=ref.date(), latest_weight_kg=5.0)
+    assert ctx.intake_mismatch is True
+    assert ev["intake"]["expectedMlPerDay"] == 750.0
+    assert abs(ev["intake"]["ratio"] - 0.627) < 0.01
+
+
+def test_feeding_ignores_missing_volume():
+    """漏记奶量不能被当成「没吃」——只有 1 天有奶量时不下不匹配结论。"""
+    ref = datetime(2026, 12, 1)
+    logs = [_feed_log(0, ref, totalVolumeMl=600)] + [_feed_log(i, ref) for i in range(1, 5)]
+    ctx, ev = feeding_context.build_feeding_context(logs, reference_date=ref.date(), latest_weight_kg=5.0)
+    assert ctx.intake_mismatch is False
+    assert ev["intake"]["daysWithVolume"] == 1
+
+
+def test_feeding_no_records_returns_none():
+    ctx, ev = feeding_context.build_feeding_context([], reference_date=date(2026, 12, 1))
+    assert ctx is None and ev == {}
+
+
+def test_development_stale_assessment_excluded():
+    ref = datetime(2026, 12, 1)
+    old = [{"assessedAt": (ref - timedelta(days=200)).isoformat(), "languageDelay": True}]
+    ctx, ev = feeding_context.build_development_context(old, reference_date=ref.date())
+    assert ctx is None and ev.get("stale") is True
+
+
+def test_development_takes_latest_within_window():
+    ref = datetime(2026, 12, 1)
+    items = [
+        {"assessedAt": (ref - timedelta(days=150)).isoformat(), "languageDelay": True},
+        {"assessedAt": (ref - timedelta(days=10)).isoformat(), "motorDelay": True},
+    ]
+    ctx, ev = feeding_context.build_development_context(items, reference_date=ref.date())
+    assert ctx.motor_delay is True
+    assert ctx.language_delay is False     # 旧评估的结论不再叠加
+    assert ev["assessedAt"] == (ref - timedelta(days=10)).date().isoformat()
+
+
+def test_feeding_context_drives_risk_to_high():
+    """曲线尚可但连续喂养困难 + 拒奶 + 摄入不足，应当被判为高风险。"""
+    ref = datetime(2026, 12, 1)
+    logs = [_feed_log(i, ref, poorFeeding=True, refusal=True, totalVolumeMl=430) for i in range(6)]
+    ctx, _ = feeding_context.build_feeding_context(logs, reference_date=ref.date(), latest_weight_kg=5.0)
+    assert risk.assess_risk("yellow", ctx).level == "high"
+
+
+# ---------------------------------------------------------------------------
+# 9. 与照护计划的风险等级打通
+# ---------------------------------------------------------------------------
+
+def test_bridge_takes_more_severe_side():
+    assert care_bridge.merge_levels("red", "green")["level"] == "red"
+    assert care_bridge.merge_levels("green", "orange")["level"] == "orange"
+    assert care_bridge.merge_levels("yellow", "green")["level"] == "yellow"
+
+
+def test_bridge_marks_divergence():
+    merged = care_bridge.merge_levels("red", "green")
+    assert merged["diverged"] is True
+    assert "生长监测" in merged["reason"]
+
+
+def test_bridge_same_level_not_diverged():
+    merged = care_bridge.merge_levels("orange", "orange")
+    assert merged["diverged"] is False
+    assert merged["reason"] is None
+
+
+def test_bridge_handles_missing_side():
+    assert care_bridge.merge_levels("orange", None)["level"] == "orange"
+    assert care_bridge.merge_levels(None, "red")["level"] == "red"
+    assert care_bridge.merge_levels(None, None)["level"] == "green"
+
+
+def test_bridge_color_is_single_source():
+    for level, color in (("green", "#2E9E5B"), ("yellow", "#E8B23A"),
+                         ("orange", "#E8823A"), ("red", "#D0453F")):
+        assert care_bridge.merge_levels(level, None)["color"] == color
+
+
+def test_checkin_maps_volume_and_refusal():
+    ref = date(2026, 12, 1)
+    logs = [_feed_log(i, datetime(2026, 12, 1), totalVolumeMl=500, refusal=(i < 2)) for i in range(5)]
+    checkin = care_bridge.to_care_plan_checkin(logs, reference_date=ref)
+    assert checkin["daily_milk_ml"] == 500.0
+    assert checkin["refused_meals_count"] == 2
+
+
+def test_checkin_omits_keys_without_data():
+    """没记录就不给键，避免 care_plan 把 0 当成「今天没吃」。"""
+    checkin = care_bridge.to_care_plan_checkin([], reference_date=date(2026, 12, 1))
+    assert checkin == {}
+
+
+def test_checkin_computes_milk_drop():
+    ref = date(2026, 12, 1)
+    logs = [_feed_log(i, datetime(2026, 12, 1), totalVolumeMl=700 if i >= 3 else 500)
+            for i in range(7)]
+    checkin = care_bridge.to_care_plan_checkin(logs, reference_date=ref)
+    assert "milk_drop_percent" in checkin
+    assert checkin["milk_drop_percent"] > 0
+
+
+# ---------------------------------------------------------------------------
+# 10. 标准覆盖范围显式化
+# ---------------------------------------------------------------------------
+
+def test_coverage_reports_range_and_out_of_range():
+    # 足月儿，做到 40 月龄，超出 WHO 0~36 月的覆盖范围
+    records = [
+        {"metric": "weight", "value": 10.0, "unit": "kg", "recordedAt": "2027-06-01"},
+        {"metric": "weight", "value": 14.0, "unit": "kg", "recordedAt": "2028-06-01"},
+        {"metric": "weight", "value": 15.0, "unit": "kg", "recordedAt": "2029-05-01"},
+    ]
+    result = evaluate_baby(
+        birthday=date(2026, 1, 1), gender="男",
+        records=records, with_narrative=False, now=datetime(2029, 6, 1),
+    )
+    cov = result["coverage"]
+    assert cov["ranges"]["weight"]["max"] == 36.0
+    assert cov["byMetric"]["weight"]["outOfCoverage"] >= 1
+    assert cov["partial"] is True
+    assert any("超出标准覆盖范围" in w for w in cov["warnings"])
+
+
+def test_coverage_clean_when_all_in_range():
+    result = evaluate_baby(
+        birthday=BIRTH, gender="男", gestational_weeks=GW, due_date=DUE,
+        records=_healthy_records(), with_narrative=False, now=NOW,
+    )
+    assert result["coverage"]["partial"] is False
 
 
 # ---------------------------------------------------------------------------

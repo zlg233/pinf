@@ -118,9 +118,22 @@ def build_feeding_context(
     dated.sort(key=lambda x: x[0])
 
     ref = reference_date or dated[-1][0]
-    start = ref - timedelta(days=window_days - 1)
+    latest = dated[-1][0]
 
-    window = [(d, l) for d, l in dated if start <= d <= ref]
+    # 窗口锚点：正常情况下锚定在「今天」；如果最后一次记录已经很旧（超过一个窗口），
+    # 就锚定在最后一次记录上，并标记数据陈旧。
+    # 理由：护理端更想知道「上次记录时是什么状态」，而不是因为家长十天没记就假装没数据。
+    stale = False
+    days_since_last = (ref - latest).days
+    if days_since_last > window_days:
+        stale = True
+        anchor = latest
+    else:
+        anchor = ref
+
+    start = anchor - timedelta(days=window_days - 1)
+
+    window = [(d, l) for d, l in dated if start <= d <= anchor]
     if not window:
         return None, {}
 
@@ -134,7 +147,7 @@ def build_feeding_context(
 
     # 连续喂养困难天数：从 ref 往前逐日回溯，遇到「无记录」即视为中断
     poor_days = 0
-    cursor = ref
+    cursor = anchor
     while cursor >= start:
         log = by_day.get(cursor)
         if log is None:
@@ -151,7 +164,7 @@ def build_feeding_context(
     choking_days = sum(1 for l in by_day.values() if bool(l.get("choking")))
 
     intake = summarize_intake(
-        [l for _, l in window], reference_date=ref, latest_weight_kg=latest_weight_kg
+        [l for _, l in window], reference_date=anchor, latest_weight_kg=latest_weight_kg
     )
     mismatch = intake.ratio is not None and intake.ratio < INTAKE_MISMATCH_RATIO
 
@@ -167,6 +180,9 @@ def build_feeding_context(
 
     evidence = {
         "windowDays": window_days,
+        "anchorDate": anchor.isoformat(),
+        "stale": stale,
+        "daysSinceLastRecord": days_since_last,
         "daysWithRecord": len(by_day),
         "consecutivePoorFeedingDays": poor_days,
         "refusalDays": sum(1 for l in by_day.values() if bool(l.get("refusal"))),
