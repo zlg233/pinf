@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-const { isVideoEntryEnabled, isVideoDetailBlocked, shouldLeaveClassroom } = await import(
+const { isVideoEntryEnabled, isVideoDetailBlocked, shouldLeaveClassroom, isAiQaEntryEnabled, shouldLeaveQa } = await import(
   '../src/domain/features/switches'
 );
 
@@ -39,4 +39,16 @@ test('只有文章和视频都被后端关闭且开关已加载时才退出课�
   expect(
     shouldLeaveClassroom(flags({ classroom_article: true, classroom_video: false }), true),
   ).toBe(false);
+});
+
+test('AI问答开关未加载完成时不显示入口也不误踢回首页', () => {
+  expect(isAiQaEntryEnabled(flags({ ai_qa: true }), false)).toBe(false);
+  expect(shouldLeaveQa(flags({ ai_qa: false }), false)).toBe(false);
+});
+
+test('AI问答开关加载完成后按后端状态控制入口与页面拦截', () => {
+  expect(isAiQaEntryEnabled(flags({ ai_qa: false }), true)).toBe(false);
+  expect(shouldLeaveQa(flags({ ai_qa: false }), true)).toBe(true);
+  expect(isAiQaEntryEnabled(flags({ ai_qa: true }), true)).toBe(true);
+  expect(shouldLeaveQa(flags({ ai_qa: true }), true)).toBe(false);
 });

@@ -3,14 +3,14 @@ import { View, Text } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useAuthStore } from '@/store';
 import { useFeaturesStore } from '@/store/features';
-import { sendPhoneCode, phoneLogin, passwordLogin, wxMiniprogramLogin, wxBindPhone } from '@/services/api/auth';
+import { sendPhoneCode, phoneLogin, passwordLogin, wxMiniprogramLogin } from '@/services/api/auth';
 import { Button } from '@tarojs/components';
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
 import { OrganicCard } from '@/components/ui/OrganicCard';
 import { OrganicButton } from '@/components/ui/OrganicButton';
 import { Input } from '@/components/ui/Input';
 import { notify } from '@/utils/feedback';
-import { CONSENT_REQUIRED_MESSAGE, ensureConsent } from '@/domain/legal/consent';
+import { ensureConsent } from '@/domain/legal/consent';
 import { resolveLoginModeState, type LoginMode } from '@/domain/auth/loginModes';
 import './index.scss';
 
@@ -171,8 +171,9 @@ export default function LoginPage() {
   };
 
   // ---- WeChat Mini Program Login ----
-  const handleWechatLogin = async (e: any) => {
-    // Check terms agreement
+  // 个人主体小程序无 getPhoneNumber 权限：微信一键登录直接走 Taro.login() 换取 openid 登录并进入首页，
+  // 避免拉起微信手机号授权报错卡住新用户或审核员。
+  const handleWechatLogin = async () => {
     const consentError = ensureConsent(agreedToTerms);
     if (consentError) {
       setFormError(consentError);
@@ -183,20 +184,10 @@ export default function LoginPage() {
     setIsWechatLoading(true);
     try {
       const res = await wxMiniprogramLogin();
-      const { token, user, is_new_user } = res.data;
+      const { token, user } = res.data;
 
-      await authStore.login(user, token, is_new_user);
-
-      if (is_new_user) {
-        // 新用户通过 getPhoneNumber 获取手机号（后端按 JWT 绑定到当前用户）
-        const mpCode = e?.detail?.code;
-        if (mpCode) {
-          await wxBindPhone(mpCode);
-        }
-        await Taro.redirectTo({ url: '/pages/set-password/index' });
-      } else {
-        await Taro.switchTab({ url: '/pages/index/index' });
-      }
+      await authStore.login(user, token, false);
+      await Taro.switchTab({ url: '/pages/index/index' });
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || '微信登录失败';
       setFormError(msg);
@@ -225,11 +216,6 @@ export default function LoginPage() {
   const handlePasswordInput = (e: any) => {
     setPassword(e.detail.value);
     setFormError('');
-  };
-
-  // 未勾选同意时不渲染 getPhoneNumber 按钮，避免拉起微信手机号授权组件
-  const handleWechatWithoutConsent = () => {
-    setFormError(CONSENT_REQUIRED_MESSAGE);
   };
 
   const isSendCodeDisabled = countdown > 0 || isSendingCode;
@@ -357,25 +343,14 @@ export default function LoginPage() {
                   <Text className="login__divider-text">微信授权</Text>
                   <View className="login__divider-line" />
                 </View>
-                {agreedToTerms ? (
-                  <Button
-                    className="login__wechat-btn"
-                    openType="getPhoneNumber"
-                    onGetPhoneNumber={handleWechatLogin}
-                    loading={isWechatLoading}
-                    disabled={isWechatLoading || isLoading}
-                  >
-                    微信一键登录
-                  </Button>
-                ) : (
-                  <Button
-                    className="login__wechat-btn"
-                    onClick={handleWechatWithoutConsent}
-                    disabled={isLoading}
-                  >
-                    微信一键登录
-                  </Button>
-                )}
+                <Button
+                  className="login__wechat-btn"
+                  onClick={handleWechatLogin}
+                  loading={isWechatLoading}
+                  disabled={isWechatLoading || isLoading}
+                >
+                  微信一键登录
+                </Button>
               </View>
 
               {/* ---- Terms Agreement ---- */}

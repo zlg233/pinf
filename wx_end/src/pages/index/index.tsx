@@ -22,6 +22,7 @@ import { calculateBabyAge, formatDetailedAge } from '@/utils/ageCalculator';
 import { formatAppointmentDateBadge, getAppointmentEffectiveStatus } from '@/utils/appointment';
 import { getCurrentBabyCarePlan } from '@/services/api/carePlan';
 import { formatTaskCompletionLabel, getRiskBadgeMeta } from '@/domain/carePlan/presenter';
+import { isAiQaEntryEnabled } from '@/domain/features/switches';
 import { notify } from '@/utils/feedback';
 import type { CreateBabyInput, UpdateBabyInput } from '@/types/baby';
 import type { CurrentCarePlanData } from '@/types/carePlan';
@@ -87,7 +88,7 @@ export default function Index() {
   } = useAppointmentStore();
 
   const { isAuthenticated } = useAuthStore();
-  const { features } = useFeaturesStore();
+  const { features, loaded: featuresLoaded } = useFeaturesStore();
 
   // ========== Modal States ==========
   const [showBabyForm, setShowBabyForm] = useState(false);
@@ -234,7 +235,7 @@ export default function Index() {
       iconColor: '#D96B58',
       onClick: () => Taro.navigateTo({ url: '/pages/growth/index' }),
     },
-    features.ai_qa && {
+    isAiQaEntryEnabled(features, featuresLoaded) && {
       id: 'qa',
       title: 'AI 问答',
       iconName: 'chat',

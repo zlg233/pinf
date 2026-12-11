@@ -25,3 +25,7 @@ export const resolveLoginModeState = (
     effectiveMode: selectedMode,
   };
 };
+
+/** 仅已绑定手机号的账号可管理密码；纯微信登录且无手机号的账号隐藏修改密码入口避免卡死。 */
+export const canManagePassword = (user?: { phone?: string | null } | null): boolean =>
+  Boolean(user?.phone && user.phone.trim());

@@ -23,3 +23,11 @@ export const isVideoDetailBlocked = (features: FeatureFlags, loaded: boolean): b
 /** 课堂页是否需要退回首页：文章与视频都被后端关闭且开关已加载。 */
 export const shouldLeaveClassroom = (features: FeatureFlags, loaded: boolean): boolean =>
   loaded && !features.classroom_article && features.classroom_video !== true;
+
+/** AI 问答入口是否可见：必须已加载且后端明确开启（fail-closed，防止未加载完首帧闪出）。 */
+export const isAiQaEntryEnabled = (features: FeatureFlags, loaded: boolean): boolean =>
+  loaded && features.ai_qa === true;
+
+/** AI 问答页是否需要退回首页：开关已加载且后端关闭。 */
+export const shouldLeaveQa = (features: FeatureFlags, loaded: boolean): boolean =>
+  loaded && features.ai_qa !== true;
