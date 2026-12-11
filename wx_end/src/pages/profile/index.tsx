@@ -10,6 +10,7 @@ import { OrganicIcon } from '@/components/ui/OrganicIcon';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { confirm } from '@/utils/feedback';
+import { canManagePassword } from '@/domain/auth/loginModes';
 import './index.scss';
 
 export default function Profile() {
@@ -102,19 +103,21 @@ export default function Profile() {
         </OrganicCard>
 
         <OrganicCard shadow>
-          <View
-            className="menu-item"
-            hoverClass="menu-item--pressed"
-            onClick={handleChangePassword}
-          >
-            <View className="menu-left">
-              <View className="menu-icon">
-                <OrganicIcon name="lock" size={16} color="#D96B58" />
+          {canManagePassword(user) && (
+            <View
+              className="menu-item"
+              hoverClass="menu-item--pressed"
+              onClick={handleChangePassword}
+            >
+              <View className="menu-left">
+                <View className="menu-icon">
+                  <OrganicIcon name="lock" size={16} color="#D96B58" />
+                </View>
+                <Text className="menu-text">修改密码</Text>
               </View>
-              <Text className="menu-text">修改密码</Text>
+              <Text className="menu-arrow">›</Text>
             </View>
-            <Text className="menu-arrow">›</Text>
-          </View>
+          )}
           {user?.role === 'admin' && (
             <View
               className="menu-item"

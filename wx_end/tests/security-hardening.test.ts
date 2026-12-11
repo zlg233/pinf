@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { cleanArticleHtml } from '../src/utils/articleHtml';
-import { resolveLoginModeState } from '../src/domain/auth/loginModes';
+import { resolveLoginModeState, canManagePassword } from '../src/domain/auth/loginModes';
 
 describe('cleanArticleHtml 安全清洗', () => {
   test('将 data-src 转为 src 并自适应图片宽度', () => {
@@ -37,5 +37,14 @@ describe('resolveLoginModeState 阿里云短信热上线开关', () => {
     const state = resolveLoginModeState(true, 'code');
     expect(state.showCodeMode).toBe(true);
     expect(state.effectiveMode).toBe('code');
+  });
+});
+
+describe('canManagePassword 纯微信账号密码菜单控制', () => {
+  test('仅绑定手机号的用户允许管理密码，纯微信无手机号账号不显示修改密码', () => {
+    expect(canManagePassword(null)).toBe(false);
+    expect(canManagePassword({ phone: '' })).toBe(false);
+    expect(canManagePassword({ phone: '   ' })).toBe(false);
+    expect(canManagePassword({ phone: '13200000000' })).toBe(true);
   });
 });

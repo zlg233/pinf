@@ -28,8 +28,10 @@ beforeEach(() => {
   reset();
 });
 
-test('未发起请求前视频默认关闭、文章默认开启', () => {
+test('未发起请求前视频、AI问答与短信登录默认关闭，文章默认开启', () => {
   expect(initialFeatures.classroom_video).toBe(false);
+  expect(initialFeatures.ai_qa).toBe(false);
+  expect(initialFeatures.sms_login).toBe(false);
   expect(initialFeatures.classroom_article).toBe(true);
 });
 
@@ -40,21 +42,24 @@ test('后端返回关闭时保持关闭', async () => {
   expect(features.classroom_video).toBe(false);
 });
 
-test('接口失败时视频保持关闭，文章仍可用', async () => {
+test('接口失败时视频与AI问答保持关闭，文章仍可用', async () => {
   shouldFail = true;
   await useFeaturesStore.getState().fetchFeatures();
   const { features, loaded } = useFeaturesStore.getState();
   expect(loaded).toBe(true);
   expect(features.classroom_video).toBe(false);
+  expect(features.ai_qa).toBe(false);
   expect(features.classroom_article).toBe(true);
 });
 
 test('后端返回开启时跟随后端', async () => {
   response = {
-    data: { status: 'success', data: { ai_qa: true, classroom_video: true, classroom_article: true } },
+    data: { status: 'success', data: { ai_qa: true, classroom_video: true, classroom_article: true, sms_login: true } },
   };
   await useFeaturesStore.getState().fetchFeatures();
   expect(useFeaturesStore.getState().features.classroom_video).toBe(true);
+  expect(useFeaturesStore.getState().features.ai_qa).toBe(true);
+  expect(useFeaturesStore.getState().features.sms_login).toBe(true);
 });
 
 test('接口失败不得把已关闭的视频打开', async () => {

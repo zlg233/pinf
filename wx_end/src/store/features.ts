@@ -12,7 +12,7 @@ interface Features {
 // - classroom_video: 审核期间通过 FEATURE_CLASSROOM_VIDEO=false 隐藏
 // - sms_login: 后端配齐阿里云短信参数后自动返回 true，小程序自动亮起，无需重新发版审核
 const defaultFeatures: Features = {
-  ai_qa: true,
+  ai_qa: false,
   classroom_video: false,
   classroom_article: true,
   sms_login: false,

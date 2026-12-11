@@ -21,6 +21,7 @@ import { getChatHistory, sendChatMessage, clearChatHistory } from '@/services/ap
 import { useAuthStore } from '@/store';
 import { useBabyStore } from '@/store/babyStore';
 import { useFeaturesStore } from '@/store/features';
+import { isAiQaEntryEnabled, shouldLeaveQa } from '@/domain/features/switches';
 import { confirm, notify } from '@/utils/feedback';
 
 import type { ChatHistoryItem, ChatMessage, ChatSource } from '@/types/chat';
@@ -100,17 +101,17 @@ const formatTime = (timestamp: number) => {
 export default function QAPage() {
   const { currentBaby } = useBabyStore();
   const { user } = useAuthStore();
-  const { features } = useFeaturesStore();
-  const aiQaEnabled = features.ai_qa;
+  const { features, loaded: featuresLoaded } = useFeaturesStore();
+  const aiQaEnabled = isAiQaEntryEnabled(features, featuresLoaded);
 
   // 功能开关关闭时退回首页。
   // 用 effect 跳转而不是 hooks 之前的条件 return：否则开关由 true 变 false 时
   // Hook 数量变化，React 会抛错并清空页面（白屏）。
   useEffect(() => {
-    if (!aiQaEnabled) {
+    if (shouldLeaveQa(features, featuresLoaded)) {
       Taro.switchTab({ url: '/pages/index/index' });
     }
-  }, [aiQaEnabled]);
+  }, [features, featuresLoaded]);
 
   const [messages, setMessages] = useState<UiMessage[]>([createGreetingMessage()]);
   const [draft, setDraft] = useState('');
