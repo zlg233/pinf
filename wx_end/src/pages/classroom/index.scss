@@ -164,7 +164,8 @@
 }
 
 // ── Article / Video List ──
-.page-classroom__article-list {
+.page-classroom__article-list,
+.page-classroom__video-list {
   display: flex;
   flex-direction: column;
   gap: $spacing-md;
