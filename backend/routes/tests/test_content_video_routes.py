@@ -2,6 +2,7 @@
 Tests for video API endpoints.
 """
 import json
+from datetime import date, datetime
 from unittest.mock import Mock, patch
 
 import requests
@@ -9,6 +10,7 @@ import requests
 from flask_jwt_extended import create_access_token
 
 from models import db
+from models.content import Article
 from models.video import Video
 from models.user import User
 from routes.content import content_bp, _CACHE
@@ -179,3 +181,59 @@ class TestVideoRoutes:
         assert result.status_code == 200
         assert result.get_json()["data"]["title"] == "微信素材"
         assert result.get_json()["data"]["playUrl"] is None
+
+    def test_articles_pagination_order_is_deterministic_with_same_publish_date(self, app, client):
+        """同日多篇文章翻页时必须有 id DESC 稳定第二排序键，避免页间重复或遗漏。"""
+        _register_blueprint_once(app)
+        _CACHE.clear()
+        uid = _ensure_user(app)
+        same_day = date(2026, 11, 11)
+        created_ids = []
+        with app.app_context():
+            for idx in range(5):
+                article = Article(
+                    title=f"同日文章-{idx}",
+                    content=f"<p>正文-{idx}</p>",
+                    publish_date=same_day,
+                )
+                db.session.add(article)
+                db.session.flush()
+                created_ids.append(article.id)
+            db.session.commit()
+
+        observed_ids = []
+        headers = _auth_headers(app, uid)
+        for page in (1, 2, 3):
+            resp = client.get(f"/api/content/articles?page={page}&per_page=2", headers=headers)
+            assert resp.status_code == 200
+            observed_ids.extend(item["id"] for item in resp.get_json()["data"])
+
+        assert observed_ids == sorted(created_ids, reverse=True)
+
+    def test_videos_pagination_order_is_deterministic_with_same_created_at(self, app, client):
+        """同秒多条视频翻页时必须按 id DESC 稳定排序，避免页间重复或遗漏。"""
+        _register_blueprint_once(app)
+        _CACHE.clear()
+        uid = _ensure_user(app)
+        same_ts = datetime(2026, 11, 11, 12, 0, 0)
+        created_ids = []
+        with app.app_context():
+            for idx in range(5):
+                video = Video(
+                    title=f"同秒视频-{idx}",
+                    down_url=f"https://mp.weixin.qq.com/mp/mp/video?vid=v{idx}",
+                    created_at=same_ts,
+                )
+                db.session.add(video)
+                db.session.flush()
+                created_ids.append(video.id)
+            db.session.commit()
+
+        observed_ids = []
+        headers = _auth_headers(app, uid)
+        for page in (1, 2, 3):
+            resp = client.get(f"/api/content/videos?page={page}&per_page=2", headers=headers)
+            assert resp.status_code == 200
+            observed_ids.extend(item["id"] for item in resp.get_json()["data"])
+
+        assert observed_ids == sorted(created_ids, reverse=True)

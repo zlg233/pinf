@@ -113,7 +113,7 @@ def get_articles(current_user):
         query = query.filter(or_(Article.title.ilike(f"%{search}%"), Article.content.ilike(f"%{search}%")))
     if category:
         query = query.filter_by(category=category)
-    query = query.order_by(Article.publish_date.desc())
+    query = query.order_by(Article.publish_date.desc(), Article.id.desc())
 
     result = _paginate(query, page, per_page)
     payload = {"status": "success", "data": result["items"], "pagination": result["pagination"]}
@@ -265,7 +265,7 @@ def get_videos(current_user):
         )
     if category:
         query = query.filter(Video.category == category)
-    query = query.order_by(Video.created_at.desc())
+    query = query.order_by(Video.created_at.desc(), Video.id.desc())
 
     result = _paginate(query, page, per_page)
     payload = {"status": "success", "data": result["items"], "pagination": result["pagination"]}

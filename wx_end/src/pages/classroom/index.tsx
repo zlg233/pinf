@@ -1,11 +1,7 @@
 /**
  * 在线课堂页面 (Taro/WeChat Mini-Program)
  *
- * 文章/视频浏览，支持搜索、缓存、分页加载、下拉刷新。
- * 从 React Native 迁移: expo-router → Taro.navigateTo,
- * RN RefreshControl → ScrollView refresherEnabled,
- * RN AsyncStorage → Taro.getStorageSync/setStorageSync,
- * RN IconSymbol → Unicode 文本符号
+ * 文章/视频浏览，支持 Tab 内搜索、SWR 缓存、分页去重加载、下拉刷新。
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,6 +21,12 @@ import { STORAGE_KEYS } from '@/services/api/client';
 import type { ContentArticle, ContentPagination, ContentVideo } from '@/types/content';
 import { isVideoEntryEnabled, shouldLeaveClassroom } from '@/domain/features/switches';
 import { CONTENT_CATEGORIES } from '@/constants/content-categories';
+import {
+  buildListQueryKey,
+  mergeUniqueById,
+  resolveClassroomListMode,
+  type ClassroomTab,
+} from '@/domain/classroom/listState';
 
 import './index.scss';
 
@@ -56,9 +58,12 @@ type ContentCache = {
   articlePagination: ContentPagination | null;
 };
 
-type ContentItem =
-  | { kind: 'article'; data: ContentArticle }
-  | { kind: 'video'; data: ContentVideo };
+interface FetchListOptions {
+  force?: boolean;
+  showLoading?: boolean;
+  search?: string;
+  category?: ArticleCategoryFilter;
+}
 
 // ── Helpers ──
 
@@ -99,7 +104,7 @@ export default function ClassroomPage() {
   // ── State ──
   const [searchText, setSearchText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'article' | 'video'>(
+  const [activeTab, setActiveTab] = useState<ClassroomTab>(
     articleEnabled ? 'article' : 'video'
   );
   const [activeCategory, setActiveCategory] = useState<ArticleCategoryFilter>('');
@@ -111,15 +116,18 @@ export default function ClassroomPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mixedItems, setMixedItems] = useState<ContentItem[]>([]);
-  const [searching, setSearching] = useState(false);
 
   const previousCategoryRef = useRef<ArticleCategoryFilter>(activeCategory);
   // "只开视频"配置下只自动补拉一次，避免请求失败后 effect 反复重试
   const autoVideoFetchRef = useRef(false);
+  // 递增请求序号：切 Tab 或快速连续切换筛选时，丢弃过期响应防止串数据
+  const requestSeqRef = useRef(0);
+  const articlesQueryKeyRef = useRef<string | null>(null);
+  const videosQueryKeyRef = useRef<string | null>(null);
+
   const cacheKey = useMemo(
-    () => buildCacheKey(searchQuery, activeTab, activeCategory),
-    [searchQuery, activeTab, activeCategory],
+    () => buildCacheKey(searchQuery, 'article', activeCategory),
+    [searchQuery, activeCategory],
   );
 
   // ── Cache ──
@@ -134,11 +142,12 @@ export default function ClassroomPage() {
       if (Date.now() - cache.cachedAt > CACHE_TTL_MS) return false;
       setArticles(cache.articles);
       setArticlePagination(cache.articlePagination);
+      articlesQueryKeyRef.current = buildListQueryKey(activeCategory, searchQuery);
       return true;
     } catch {
       return false;
     }
-  }, [cacheKey]);
+  }, [activeCategory, cacheKey, searchQuery]);
 
   const saveCache = useCallback(async (payload: ContentCache) => {
     try {
@@ -151,12 +160,20 @@ export default function ClassroomPage() {
   // ── Data fetching ──
 
   const fetchContent = useCallback(
-    async (options?: { force?: boolean; showLoading?: boolean }) => {
-      const { force = false, showLoading = true } = options || {};
+    async (options?: FetchListOptions) => {
+      const {
+        force = false,
+        showLoading = true,
+        search = searchQuery,
+        category = activeCategory,
+      } = options || {};
+      const seq = ++requestSeqRef.current;
+
       let hasCache = false;
-      if (!force) {
+      if (!force && search === searchQuery && category === activeCategory) {
         hasCache = await loadCache();
       }
+      if (seq !== requestSeqRef.current) return;
 
       if (showLoading && !hasCache) {
         setLoading(true);
@@ -167,35 +184,45 @@ export default function ClassroomPage() {
         const articleRes = await contentApi.listArticles({
           page: 1,
           per_page: ARTICLE_PAGE_SIZE,
-          search: searchQuery || undefined,
-          category: activeCategory || undefined,
+          search: search || undefined,
+          category: category || undefined,
         });
+        if (seq !== requestSeqRef.current) return;
 
         setArticles(articleRes.data);
         setArticlePagination(articleRes.pagination);
+        articlesQueryKeyRef.current = buildListQueryKey(category, search);
 
         await saveCache({
-          key: cacheKey,
+          key: buildCacheKey(search, 'article', category),
           cachedAt: Date.now(),
           articles: articleRes.data,
           articlePagination: articleRes.pagination,
         });
       } catch (fetchError) {
+        if (seq !== requestSeqRef.current) return;
         if (!hasCache) {
           const message =
             fetchError instanceof Error ? fetchError.message : '获取内容失败';
           setError(message);
         }
       } finally {
-        setLoading(false);
+        if (seq === requestSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [activeCategory, cacheKey, loadCache, saveCache, searchQuery],
+    [activeCategory, loadCache, saveCache, searchQuery],
   );
 
   const fetchVideos = useCallback(
-    async (options?: { force?: boolean; showLoading?: boolean }) => {
-      const { showLoading = true } = options || {};
+    async (options?: FetchListOptions) => {
+      const {
+        showLoading = true,
+        search = searchQuery,
+        category = activeCategory,
+      } = options || {};
+      const seq = ++requestSeqRef.current;
 
       if (showLoading) {
         setLoading(true);
@@ -206,17 +233,23 @@ export default function ClassroomPage() {
         const videoRes = await contentApi.listVideos({
           page: 1,
           per_page: ARTICLE_PAGE_SIZE,
-          search: searchQuery || undefined,
-          category: activeCategory || undefined,
+          search: search || undefined,
+          category: category || undefined,
         });
+        if (seq !== requestSeqRef.current) return;
+
         setVideos(videoRes.data);
         setVideoPagination(videoRes.pagination);
+        videosQueryKeyRef.current = buildListQueryKey(category, search);
       } catch (fetchError) {
+        if (seq !== requestSeqRef.current) return;
         const message =
           fetchError instanceof Error ? fetchError.message : '获取视频失败';
         setError(message);
       } finally {
-        setLoading(false);
+        if (seq === requestSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [activeCategory, searchQuery],
@@ -225,7 +258,7 @@ export default function ClassroomPage() {
   // ── Event handlers ──
 
   const refreshByTab = useCallback(
-    async (options?: { force?: boolean; showLoading?: boolean }) => {
+    async (options?: FetchListOptions) => {
       if (activeTab === 'article') {
         await fetchContent(options);
       } else {
@@ -244,111 +277,93 @@ export default function ClassroomPage() {
     }
   }, [refreshByTab]);
 
+  const handleSearchInput = useCallback(
+    (e: { detail: { value: string } }) => {
+      const nextValue = e.detail.value;
+      setSearchText(nextValue);
+      // 用户手动删空搜索框时自动恢复全量列表，不要求再按一次回车
+      if (nextValue.trim() === '' && searchQuery !== '') {
+        setSearchQuery('');
+        if (activeTab === 'article') {
+          fetchContent({ force: true, search: '', category: activeCategory });
+        } else {
+          fetchVideos({ force: true, search: '', category: activeCategory });
+        }
+      }
+    },
+    [activeCategory, activeTab, fetchContent, fetchVideos, searchQuery],
+  );
+
   const handleSearchSubmit = useCallback(() => {
     const query = searchText.trim();
     setSearchQuery(query);
-    if (query) {
-      setSearching(true);
-      setLoading(true);
-      setError(null);
-
-      const promises: Promise<any>[] = [];
-      if (articleEnabled) {
-        promises.push(contentApi.listArticles({
-          page: 1,
-          per_page: ARTICLE_PAGE_SIZE,
-          search: query,
-          category: activeCategory || undefined,
-        }));
-      } else {
-        promises.push(Promise.resolve({ data: [], pagination: null }));
-      }
-      if (videoEnabled) {
-        promises.push(
-          contentApi.listVideos({
-            page: 1,
-            per_page: ARTICLE_PAGE_SIZE,
-            search: query,
-            category: activeCategory || undefined,
-          }),
-        );
-      } else {
-        promises.push(Promise.resolve({ data: [], pagination: null }));
-      }
-
-      Promise.all(promises)
-        .then(([articleRes, videoRes]) => {
-          const items: ContentItem[] = [
-            ...articleRes.data.map((a: any) => ({ kind: 'article' as const, data: a })),
-            ...videoRes.data.map((v: any) => ({ kind: 'video' as const, data: v })),
-          ];
-          setMixedItems(items);
-          setArticles(articleRes.data);
-          setArticlePagination(articleRes.pagination);
-          setVideos(videoRes.data);
-          setVideoPagination(videoRes.pagination);
-        })
-        .catch((fetchError) => {
-          const message =
-            fetchError instanceof Error ? fetchError.message : '搜索失败';
-          setError(message);
-        })
-        .finally(() => {
-          setLoading(false);
-        });
+    if (activeTab === 'article') {
+      fetchContent({ force: true, search: query, category: activeCategory });
     } else {
-      setSearching(false);
-      setMixedItems([]);
-      if (activeTab === 'article') {
-        fetchContent({ force: true });
-      } else {
-        fetchVideos({ force: true });
-      }
+      fetchVideos({ force: true, search: query, category: activeCategory });
     }
-  }, [activeCategory, searchText, activeTab, fetchContent, fetchVideos, articleEnabled, videoEnabled]);
+  }, [activeCategory, activeTab, fetchContent, fetchVideos, searchText]);
 
   const handleCategoryChange = useCallback(
     (category: ArticleCategoryFilter) => {
       if (category === activeCategory) return;
-      setSearching(false);
-      setMixedItems([]);
       setSearchText('');
       setSearchQuery('');
       setArticles([]);
       setArticlePagination(null);
+      setVideos([]);
+      setVideoPagination(null);
+      articlesQueryKeyRef.current = null;
+      videosQueryKeyRef.current = null;
       setActiveCategory(category);
     },
     [activeCategory],
   );
 
   const handleTabChange = useCallback(
-    (tab: 'article' | 'video') => {
+    (tab: ClassroomTab) => {
+      if (tab === activeTab) return;
       setActiveTab(tab);
-      setSearching(false);
-      setMixedItems([]);
-      setSearchText('');
-      setSearchQuery('');
-      if (tab === 'article' && articles.length === 0) {
-        fetchContent({ force: true });
-      } else if (tab === 'video' && videos.length === 0) {
-        fetchVideos({ force: true });
+      setError(null);
+      const targetQueryKey = buildListQueryKey(activeCategory, searchQuery);
+      if (tab === 'article') {
+        if (articles.length === 0 || articlesQueryKeyRef.current !== targetQueryKey) {
+          setArticles([]);
+          setArticlePagination(null);
+          fetchContent({ force: true, search: searchQuery, category: activeCategory });
+        }
+      } else {
+        if (videos.length === 0 || videosQueryKeyRef.current !== targetQueryKey) {
+          setVideos([]);
+          setVideoPagination(null);
+          fetchVideos({ force: true, search: searchQuery, category: activeCategory });
+        }
       }
     },
-    [articles.length, fetchContent, fetchVideos, videos.length],
+    [
+      activeCategory,
+      activeTab,
+      articles.length,
+      fetchContent,
+      fetchVideos,
+      searchQuery,
+      videos.length,
+    ],
   );
 
-  const handleItemPress = useCallback((item: ContentItem) => {
-    if (item.kind === 'article') {
-      Taro.navigateTo({ url: `/pages/article-detail/index?id=${item.data.id}` });
-    } else {
-      Taro.navigateTo({ url: `/pages/video-detail/index?id=${item.data.id}` });
-    }
+  const handleArticlePress = useCallback((articleId: number) => {
+    Taro.navigateTo({ url: `/pages/article-detail/index?id=${articleId}` });
+  }, []);
+
+  const handleVideoPress = useCallback((videoId: number) => {
+    Taro.navigateTo({ url: `/pages/video-detail/index?id=${videoId}` });
   }, []);
 
   const handleLoadMore = useCallback(async () => {
     const pagination = activeTab === 'article' ? articlePagination : videoPagination;
     if (!pagination?.hasNext || loadingMore) return;
     const nextPage = (pagination.page || 1) + 1;
+    const seq = requestSeqRef.current;
     setLoadingMore(true);
     try {
       if (activeTab === 'article') {
@@ -358,7 +373,8 @@ export default function ClassroomPage() {
           search: searchQuery || undefined,
           category: activeCategory || undefined,
         });
-        const merged = [...articles, ...articleRes.data];
+        if (seq !== requestSeqRef.current) return;
+        const merged = mergeUniqueById(articles, articleRes.data);
         setArticles(merged);
         setArticlePagination(articleRes.pagination);
         await saveCache({
@@ -374,15 +390,19 @@ export default function ClassroomPage() {
           search: searchQuery || undefined,
           category: activeCategory || undefined,
         });
-        setVideos([...videos, ...videoRes.data]);
+        if (seq !== requestSeqRef.current) return;
+        setVideos(mergeUniqueById(videos, videoRes.data));
         setVideoPagination(videoRes.pagination);
       }
     } catch (fetchError) {
+      if (seq !== requestSeqRef.current) return;
       const message =
         fetchError instanceof Error ? fetchError.message : '加载更多失败';
       setError(message);
     } finally {
-      setLoadingMore(false);
+      if (seq === requestSeqRef.current) {
+        setLoadingMore(false);
+      }
     }
   }, [
     activeTab,
@@ -426,34 +446,30 @@ export default function ClassroomPage() {
     if (previousCategoryRef.current === activeCategory) return;
     previousCategoryRef.current = activeCategory;
     if (activeTab === 'article') {
-      fetchContent({ force: true });
+      fetchContent({ force: true, search: '', category: activeCategory });
     } else if (activeTab === 'video') {
-      fetchVideos({ force: true });
+      fetchVideos({ force: true, search: '', category: activeCategory });
     }
   }, [activeCategory, activeTab, fetchContent, fetchVideos]);
 
   // ── Derived state ──
 
-  const displayItems: ContentItem[] = searching
-    ? mixedItems.filter((item) => {
-        if (item.kind === 'article') return articleEnabled;
-        if (item.kind === 'video') return videoEnabled;
-        return true;
-      })
-    : activeTab === 'article'
-      ? (articleEnabled ? articles.map((a) => ({ kind: 'article' as const, data: a })) : [])
-      : (videoEnabled ? videos.map((v) => ({ kind: 'video' as const, data: v })) : []);
-
-  const isEmpty = !loading && displayItems.length === 0;
+  const listMode = resolveClassroomListMode(activeTab, articleEnabled, videoEnabled);
+  const currentListCount =
+    listMode === 'article' ? articles.length : listMode === 'video' ? videos.length : 0;
+  const isEmpty = !loading && currentListCount === 0;
   const total =
-    activeTab === 'article'
+    listMode === 'article'
       ? articlePagination?.total ?? 0
-      : videoPagination?.total ?? 0;
+      : listMode === 'video'
+        ? videoPagination?.total ?? 0
+        : 0;
   const hasNext =
-    !searching &&
-    (activeTab === 'article'
+    listMode === 'article'
       ? articlePagination?.hasNext
-      : videoPagination?.hasNext);
+      : listMode === 'video'
+        ? videoPagination?.hasNext
+        : false;
 
   // ── Render ──
 
@@ -479,9 +495,7 @@ export default function ClassroomPage() {
                   placeholder="搜索喂养、护理、随访科普..."
                   containerStyle={{ marginBottom: 0 }}
                   value={searchText}
-                  onInput={(e: { detail: { value: string } }) =>
-                    setSearchText(e.detail.value)
-                  }
+                  onInput={handleSearchInput}
                   onConfirm={handleSearchSubmit}
                   confirmType="search"
                   leftIcon={<OrganicIcon name="search" size={16} color="#A3958F" />}
@@ -515,7 +529,7 @@ export default function ClassroomPage() {
             </View>
 
             {/* 文章与视频共用同一套出院状态分类 */}
-            {((activeTab === 'article' && articleEnabled) || (activeTab === 'video' && videoEnabled)) && (
+            {listMode !== 'none' && (
               <ScrollView
                 className="page-classroom__stage-scroll"
                 scrollX
@@ -558,15 +572,15 @@ export default function ClassroomPage() {
             {/* ──── Section header ──── */}
             <View className="page-classroom__section-header">
               <Text className="page-classroom__section-title">
-                {activeTab === 'article' ? '精选文章' : '精选视频'}
+                {listMode === 'video' ? '精选视频' : '精选文章'}
               </Text>
               <Text className="page-classroom__section-meta">
                 共 {total} 条
               </Text>
             </View>
 
-            {/* ──── Content: loading / empty / list ──── */}
-            {loading && displayItems.length === 0 ? (
+            {/* ──── Content: loading / empty / isolated lists ──── */}
+            {loading && currentListCount === 0 ? (
               <View className="page-classroom__loading-row">
                 <View className="page-classroom__spinner" />
                 <Text className="page-classroom__loading-text">加载中...</Text>
@@ -575,58 +589,78 @@ export default function ClassroomPage() {
               <OrganicCard variant="ghost" shadow={false} style={{ marginTop: '8px' }}>
                 <Text className="page-classroom__empty-text">暂无内容</Text>
               </OrganicCard>
-            ) : (
-              <View className="page-classroom__article-list">
-                {displayItems.map((item) => (
+            ) : listMode === 'article' ? (
+              <View key="classroom-articles-list" className="page-classroom__article-list">
+                {articles.map((article) => (
                   <OrganicCard
-                    key={`${item.kind}-${item.data.id}`}
+                    key={`article-${article.id}`}
                     shadow
                     style={{ paddingTop: 4, paddingBottom: 4 }}
                   >
                     <View
                       className="page-classroom__article-pressable"
-                      onClick={() => handleItemPress(item)}
+                      onClick={() => handleArticlePress(article.id)}
                       hoverClass="page-classroom__article-pressable--pressed"
                     >
-                      {/* Thumbnail */}
-                      {item.kind === 'article' && item.data.coverUrl ? (
+                      {article.coverUrl ? (
                         <Image
-                          src={item.data.coverUrl}
+                          src={article.coverUrl}
                           className="page-classroom__article-thumb"
                           mode="aspectFill"
                           lazyLoad
                         />
                       ) : (
-                        <View
-                          className={`page-classroom__article-thumb page-classroom__thumb-center${item.kind === 'video' ? ' page-classroom__article-thumb--video' : ''}`}
-                        >
-                          <OrganicIcon
-                            name={item.kind === 'video' ? 'play' : 'book'}
-                            size={22}
-                            color={item.kind === 'video' ? '#4B89A6' : '#D96B58'}
-                          />
+                        <View className="page-classroom__article-thumb page-classroom__thumb-center">
+                          <OrganicIcon name="book" size={22} color="#D96B58" />
                         </View>
                       )}
 
-                      {/* Body */}
                       <View className="page-classroom__article-body">
                         <Text className="page-classroom__article-title">
-                          {item.data.title}
+                          {article.title}
                         </Text>
                         <Text className="page-classroom__article-meta">
-                          {item.kind === 'article'
-                            ? buildArticleMeta(item.data)
-                            : item.data.description || '视频'}
+                          {buildArticleMeta(article)}
                         </Text>
                       </View>
 
-                      {/* Arrow */}
                       <Text className="page-classroom__article-arrow">{'\u{203A}'}</Text>
                     </View>
                   </OrganicCard>
                 ))}
               </View>
-            )}
+            ) : listMode === 'video' ? (
+              <View key="classroom-videos-list" className="page-classroom__video-list">
+                {videos.map((video) => (
+                  <OrganicCard
+                    key={`video-${video.id}`}
+                    shadow
+                    style={{ paddingTop: 4, paddingBottom: 4 }}
+                  >
+                    <View
+                      className="page-classroom__article-pressable"
+                      onClick={() => handleVideoPress(video.id)}
+                      hoverClass="page-classroom__article-pressable--pressed"
+                    >
+                      <View className="page-classroom__article-thumb page-classroom__thumb-center page-classroom__article-thumb--video">
+                        <OrganicIcon name="play" size={22} color="#4B89A6" />
+                      </View>
+
+                      <View className="page-classroom__article-body">
+                        <Text className="page-classroom__article-title">
+                          {video.title}
+                        </Text>
+                        <Text className="page-classroom__article-meta">
+                          {video.description || '视频'}
+                        </Text>
+                      </View>
+
+                      <Text className="page-classroom__article-arrow">{'\u{203A}'}</Text>
+                    </View>
+                  </OrganicCard>
+                ))}
+              </View>
+            ) : null}
 
             {/* ──── Load more ──── */}
             {hasNext && (
