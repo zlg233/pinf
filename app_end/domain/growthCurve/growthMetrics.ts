@@ -31,7 +31,7 @@ export const LEVEL_COLOR: Record<AlertLevel, string> = {
   green: '#2E9E5B',
   yellow: '#E8B23A',
   orange: '#E8823A',
-  red: '#D0453F',
+  red: '#D94A4A'  // 与后端 services/growth/rules.py LEVEL_COLOR 保持一致,
 };
 
 export const LEVEL_LABEL: Record<AlertLevel, string> = {

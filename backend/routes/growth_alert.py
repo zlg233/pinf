@@ -62,16 +62,31 @@ def _records_payload(baby_id: int) -> list[dict]:
     ]
 
 
+_FALSY_TEXTS = {"0", "false", "no", "off", ""}
+
+
+def _as_bool(value) -> bool:
+    """JSON 里是布尔，查询参数里是字符串——"0"/"false" 必须当成假。"""
+    if isinstance(value, str):
+        return value.strip().lower() not in _FALSY_TEXTS
+    return bool(value)
+
+
 def _body_context() -> dict:
     body = request.get_json(silent=True) or {}
+    if not body and request.args:
+        # GET 没有请求体，用查询参数兜底，让轻量接口也能按需传 horizonWeeks / withNarrative
+        body = dict(request.args)
     out = {}
     for key, allowed in _CONTEXT_FIELDS.items():
         raw = body.get(key) or {}
-        out[key] = {k: v for k, v in raw.items() if k in allowed} if isinstance(raw, dict) else {}
-    out["with_narrative"] = bool(body.get("withNarrative", False))
+        if not isinstance(raw, dict):
+            raw = {}
+        out[key] = {k: v for k, v in raw.items() if k in allowed}
+    out["with_narrative"] = _as_bool(body.get("withNarrative", False))
     out["horizon_weeks"] = int(body.get("horizonWeeks", 4) or 4)
     # 默认从库里自动读喂养日记与发育评估；显式关闭可只按「调用方传的上下文」评估
-    out["use_stored_context"] = bool(body.get("useStoredContext", True))
+    out["use_stored_context"] = _as_bool(body.get("useStoredContext", True))
     rules = body.get("rules")
     out["rules"] = AlertRules.from_dict(rules) if isinstance(rules, dict) else None
     return out

@@ -252,3 +252,62 @@ def test_assessment_still_works_without_feeding_tables_data(app_ctx):
     assert data["context"]["development"]["source"] == "none"
     assert data["alert"]["level"] in ("green", "yellow", "orange", "red")
     assert data["coverage"]["byMetric"]["weight"]["total"] > 0
+
+
+# ---------------------------------------------------------------------------
+# GET 查询参数
+# ---------------------------------------------------------------------------
+
+def test_get_assessment_honours_query_params(app_ctx):
+    """评估走 GET 时没有请求体，选项必须能从查询参数传进来。
+
+    前端服务层就是这么调的（`fetchGrowthAssessment`），
+    这里钉住「GET + query」这条路径，避免参数被静默忽略。
+    """
+    info = _make_family(app_ctx)
+    _add_growth_records(app_ctx, info["baby_id"])
+    client = app_ctx.test_client()
+
+    resp = client.get(
+        f"/api/babies/{info['baby_id']}/growth/assessment?horizonWeeks=8&withNarrative=0",
+        headers=_auth(info),
+    )
+    assert resp.status_code == 200
+    data = resp.get_json()["data"]
+    assert data["forecast"]["weight"]["horizonWeeks"] == 8
+    assert data["forecast"]["weight"]["points"][-1]["week"] == 8
+    assert "narrative" not in data
+
+
+def test_query_false_text_is_not_truthy(app_ctx):
+    """`"0"` / `"false"` 这类查询参数必须当成假值。
+
+    旧实现用 bool(body.get(...))，字符串 "0" 是非空串会被判为真，
+    结果前端传 useStoredContext=0 仍然读了库里的喂养记录。
+    """
+    info = _make_family(app_ctx)
+    _add_growth_records(app_ctx, info["baby_id"])
+    client = app_ctx.test_client()
+    _post_feeding(client, info, recordDate="2026-11-28", poorFeeding=True)
+
+    resp = client.get(
+        f"/api/babies/{info['baby_id']}/growth/assessment?useStoredContext=0",
+        headers=_auth(info),
+    )
+    assert resp.status_code == 200
+    assert resp.get_json()["data"]["context"]["feeding"]["source"] == "none"
+
+
+def test_get_ignores_malformed_query_text(app_ctx):
+    """查询参数里的非对象上下文（如 feeding=1）不能把评估打挂。"""
+    info = _make_family(app_ctx)
+    _add_growth_records(app_ctx, info["baby_id"])
+    client = app_ctx.test_client()
+
+    resp = client.get(
+        f"/api/babies/{info['baby_id']}/growth/assessment?feeding=1&development=abc",
+        headers=_auth(info),
+    )
+    assert resp.status_code == 200
+    data = resp.get_json()["data"]
+    assert data["alert"]["level"] in ("green", "yellow", "orange", "red")
