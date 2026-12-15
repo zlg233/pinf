@@ -17,8 +17,8 @@ class DevelopmentAssessment(db.Model):
     __tablename__ = "development_assessments"
 
     id = db.Column(db.Integer, primary_key=True)
-    baby_id = db.Column(db.Integer, db.ForeignKey("babies.id"), nullable=False, index=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    baby_id = db.Column(db.Integer, db.ForeignKey("babies.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     assessed_at = db.Column(db.DateTime, nullable=False, index=True)
 
     # 评估时的矫正月龄，便于回溯「当时按几月龄标准判的」

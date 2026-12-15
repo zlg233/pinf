@@ -24,6 +24,12 @@ class Baby(db.Model):
     chat_messages = db.relationship(
         "ChatMessage", backref="baby", lazy=True, cascade="all, delete-orphan"
     )
+    feeding_logs = db.relationship(
+        "FeedingLog", backref="baby", lazy=True, cascade="all, delete-orphan"
+    )
+    development_assessments = db.relationship(
+        "DevelopmentAssessment", backref="baby", lazy=True, cascade="all, delete-orphan"
+    )
 
     def to_dict(self):
         return {

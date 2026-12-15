@@ -11,6 +11,8 @@ from flask_jwt_extended import create_access_token
 
 from models import db
 from models.baby import Baby
+from models.development_assessment import DevelopmentAssessment
+from models.feeding_log import FeedingLog
 from models.growth import GrowthRecord
 from models.user import User
 
@@ -311,3 +313,75 @@ def test_get_ignores_malformed_query_text(app_ctx):
     assert resp.status_code == 200
     data = resp.get_json()["data"]
     assert data["alert"]["level"] in ("green", "yellow", "orange", "red")
+
+
+# ---------------------------------------------------------------------------
+# 级联删除：删宝宝 / 删账号不能因新表外键报错或留下孤儿行
+# ---------------------------------------------------------------------------
+
+def _post_development(client, info, **kw):
+    payload = {"assessedAt": "2026-11-28T10:00:00", "motorDelay": True}
+    payload.update(kw)
+    return client.post(
+        f"/api/babies/{info['baby_id']}/development", json=payload, headers=_auth(info)
+    )
+
+
+def test_delete_baby_cascades_feeding_and_development(app_ctx):
+    """删宝宝时，喂养日记与发育评估必须一起删掉。"""
+    from routes.baby import baby_bp
+
+    if "baby" not in app_ctx.blueprints:
+        app_ctx.register_blueprint(baby_bp, url_prefix="/api")
+
+    info = _make_family(app_ctx)
+    _add_growth_records(app_ctx, info["baby_id"])
+    client = app_ctx.test_client()
+    assert _post_feeding(client, info, recordDate="2026-11-28", poorFeeding=True).status_code == 200
+    assert _post_development(client, info).status_code == 200
+
+    with app_ctx.app_context():
+        assert FeedingLog.query.filter_by(baby_id=info["baby_id"]).count() == 1
+        assert DevelopmentAssessment.query.filter_by(baby_id=info["baby_id"]).count() == 1
+
+    resp = client.delete(f"/api/babies/{info['baby_id']}?force=true", headers=_auth(info))
+    assert resp.status_code == 200
+
+    with app_ctx.app_context():
+        assert db.session.get(Baby, info["baby_id"]) is None
+        assert FeedingLog.query.filter_by(baby_id=info["baby_id"]).count() == 0
+        assert DevelopmentAssessment.query.filter_by(baby_id=info["baby_id"]).count() == 0
+
+
+def test_delete_account_cascades_feeding_and_development(app_ctx):
+    """删账号时，宝宝名下的喂养日记与发育评估也必须一起清掉。"""
+    from routes.auth import auth_bp
+
+    if "auth" not in app_ctx.blueprints:
+        app_ctx.register_blueprint(auth_bp, url_prefix="/api")
+
+    info = _make_family(app_ctx)
+    _add_growth_records(app_ctx, info["baby_id"])
+    client = app_ctx.test_client()
+    assert _post_feeding(client, info, recordDate="2026-11-28", poorFeeding=True).status_code == 200
+    assert _post_development(client, info).status_code == 200
+
+    resp = client.delete("/api/auth/account?force=true", headers=_auth(info))
+    assert resp.status_code == 200
+
+    with app_ctx.app_context():
+        assert db.session.get(User, info["user_id"]) is None
+        assert FeedingLog.query.filter_by(user_id=info["user_id"]).count() == 0
+        assert DevelopmentAssessment.query.filter_by(user_id=info["user_id"]).count() == 0
+
+
+def test_model_relationships_declare_delete_orphan():
+    """ORM 侧也声明级联，避免只依赖数据库外键（SQLite 默认不启用外键）。"""
+    from models.baby import Baby
+    from models.user import User
+
+    for rel in (
+        Baby.feeding_logs, Baby.development_assessments,
+        User.feeding_logs, User.development_assessments,
+    ):
+        assert "delete-orphan" in rel.property.cascade

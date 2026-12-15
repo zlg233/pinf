@@ -269,8 +269,8 @@ _MIGRATIONS = [
             "poor_feeding BOOLEAN NOT NULL DEFAULT FALSE,"
             "note TEXT,"
             "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
-            "FOREIGN KEY (baby_id) REFERENCES babies(id),"
-            "FOREIGN KEY (user_id) REFERENCES users(id)"
+            "FOREIGN KEY (baby_id) REFERENCES babies(id) ON DELETE CASCADE,"
+            "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
             ")"
         ),
     },
@@ -295,8 +295,8 @@ _MIGRATIONS = [
             "assessed_by VARCHAR(50),"
             "note TEXT,"
             "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
-            "FOREIGN KEY (baby_id) REFERENCES babies(id),"
-            "FOREIGN KEY (user_id) REFERENCES users(id)"
+            "FOREIGN KEY (baby_id) REFERENCES babies(id) ON DELETE CASCADE,"
+            "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
             ")"
         ),
     },

@@ -18,8 +18,8 @@ class FeedingLog(db.Model):
     __tablename__ = "feeding_logs"
 
     id = db.Column(db.Integer, primary_key=True)
-    baby_id = db.Column(db.Integer, db.ForeignKey("babies.id"), nullable=False, index=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    baby_id = db.Column(db.Integer, db.ForeignKey("babies.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     record_date = db.Column(db.Date, nullable=False, index=True)
 
     feed_type = db.Column(db.String(20), nullable=True)      # breast / formula / mixed
