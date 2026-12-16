@@ -141,17 +141,26 @@ export default function ArticleDetailPage() {
                 {article.title}
               </Text>
 
-              {/* 元信息 */}
+              {/* 元信息与图片放大提示 */}
               <View className="page-article-detail__meta">
-                <Text className="page-article-detail__meta-text">
-                  {article.author || '匿名作者'}
-                </Text>
-                {article.publishDate && (
+                <View className="page-article-detail__meta-info">
                   <Text className="page-article-detail__meta-text">
-                    {' '}
-                    {'\u2022'}{' '}
-                    {formatDate(article.publishDate)}
+                    {article.author || '匿名作者'}
                   </Text>
+                  {article.publishDate && (
+                    <Text className="page-article-detail__meta-text">
+                      {' '}
+                      {'\u2022'}{' '}
+                      {formatDate(article.publishDate)}
+                    </Text>
+                  )}
+                </View>
+                {bodyImageUrls.length > 0 && (
+                  <View className="page-article-detail__image-hint">
+                    <Text className="page-article-detail__image-hint-text">
+                      点击图片可全屏放大查看
+                    </Text>
+                  </View>
                 )}
               </View>
 
@@ -166,13 +175,6 @@ export default function ArticleDetailPage() {
 
               {/* 文章正文（图片原生懒加载+全屏预览，其余段落 RichText 渲染） */}
               <View className="page-article-detail__body">
-                {bodyImageUrls.length > 0 && (
-                  <View className="page-article-detail__image-hint">
-                    <Text className="page-article-detail__image-hint-text">
-                      点击图片可全屏放大查看
-                    </Text>
-                  </View>
-                )}
                 {segments.map((segment, index) => {
                   if (segment.type === 'image') {
                     const prevIsImage = segments[index - 1]?.type === 'image';

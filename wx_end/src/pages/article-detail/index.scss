@@ -148,8 +148,17 @@
   line-height: 1.4;
 }
 
-// ── Meta Row (Author + Date) ──
+// ── Meta Row (Author + Date + Image Hint) ──
 .page-article-detail__meta {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: $spacing-xs $spacing-sm;
+}
+
+.page-article-detail__meta-info {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -188,8 +197,8 @@
 
 .page-article-detail__image-hint {
   display: inline-flex;
+  flex-shrink: 0;
   padding: $spacing-xs $spacing-md;
-  margin-bottom: $spacing-sm;
   border-radius: $radius-pill;
   background-color: $organic-primary-pale;
 }
