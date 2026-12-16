@@ -84,6 +84,7 @@ export interface GrowthAlertCardModel {
     notes: string[];
   };
   notices: string[];
+  unifiedNotice: string | null;
   contextHint: string | null;
   narrative: GrowthNarrative | null;
 }
@@ -183,6 +184,11 @@ export function buildGrowthAlertCardModel(
         ? '记录数有限，部分速度规则暂未启用'
         : null;
 
+  const unifiedNotice =
+    assessment.unifiedRisk?.diverged && assessment.unifiedRisk.reason
+      ? assessment.unifiedRisk.reason
+      : null;
+
   return {
     alert: {
       level: alertLevel,
@@ -218,6 +224,7 @@ export function buildGrowthAlertCardModel(
       notes: fc?.notes || [],
     },
     notices,
+    unifiedNotice,
     contextHint,
     narrative: assessment.narrative ?? null,
   };

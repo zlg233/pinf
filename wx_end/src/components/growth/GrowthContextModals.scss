@@ -1,0 +1,122 @@
+@use '../ui/styles/variables' as *;
+
+.growth-ctx-modal {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-md;
+  padding-bottom: $spacing-sm;
+}
+
+.growth-ctx-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.growth-ctx-modal__row {
+  display: flex;
+  flex-direction: row;
+  gap: $spacing-md;
+}
+
+.growth-ctx-modal__half {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.growth-ctx-modal__label {
+  font-size: $font-size-xs;
+  color: $organic-text-secondary;
+  line-height: 1.4;
+}
+
+.growth-ctx-modal__input {
+  height: 40px;
+  padding: 0 $spacing-md;
+  border-radius: $radius-cozy;
+  background-color: $organic-bg-cream;
+  border: 1px solid $organic-border-light;
+  font-size: $font-size-sm;
+  color: $organic-text-primary;
+}
+
+.growth-ctx-modal__chips {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: $spacing-sm;
+}
+
+.growth-ctx-modal__chip {
+  padding: 6px 12px;
+  border-radius: $radius-pill;
+  background-color: $organic-bg-cream;
+  border: 1px solid $organic-border-light;
+}
+
+.growth-ctx-modal__chip--active {
+  background-color: $organic-primary-pale;
+  border-color: $organic-border-strong;
+}
+
+.growth-ctx-modal__chip--warn {
+  background-color: #FFF1F0;
+  border-color: rgba(217, 74, 74, 0.45);
+}
+
+.growth-ctx-modal__chip-text {
+  font-size: $font-size-xs;
+  color: $organic-text-secondary;
+}
+
+.growth-ctx-modal__chip-text--active {
+  color: $organic-primary-text;
+  font-weight: $font-weight-semibold;
+}
+
+.growth-ctx-modal__chip-text--warn {
+  color: #D94A4A;
+  font-weight: $font-weight-semibold;
+}
+
+.growth-ctx-modal__actions {
+  display: flex;
+  flex-direction: row;
+  gap: $spacing-md;
+  margin-top: $spacing-xs;
+}
+
+.growth-ctx-modal__btn-cancel {
+  flex: 1;
+  height: 42px;
+  border-radius: $radius-pill;
+  background-color: $organic-bg-cream;
+  border: 1px solid $organic-border-light;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.growth-ctx-modal__btn-cancel-text {
+  font-size: $font-size-sm;
+  color: $organic-text-secondary;
+}
+
+.growth-ctx-modal__btn-submit {
+  flex: 2;
+  height: 42px;
+  border-radius: $radius-pill;
+  background: linear-gradient(135deg, $organic-primary-deep, $organic-primary-main);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.growth-ctx-modal__btn-submit-text {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: #FFFFFF;
+}

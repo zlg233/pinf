@@ -267,6 +267,11 @@ const {
   buildGrowthAlertCardModel,
   canShowGrowthNarrative,
 } = await import('../src/components/growth/growthAlertViewModel');
+const { buildChartOption } = await import('../src/components/growth/chartOptions');
+const {
+  upsertFeedingLog,
+  createDevelopmentAssessment,
+} = await import('../src/services/api/growth');
 const { useGrowthStore } = await import('../src/store/growthStore');
 
 describe('growthAlertViewModel', () => {
@@ -408,5 +413,97 @@ describe('useGrowthStore 评估联动与跨账号清理', () => {
     useGrowthStore.getState().clear();
     expect(useGrowthStore.getState().assessments).toEqual({});
     expect(useGrowthStore.getState().assessmentError).toBeNull();
+  });
+});
+
+describe('PR-2：未来 4 周预测曲线叠画、unifiedRisk 分歧提示与喂养发育接口', () => {
+  const baseCurveModel = {
+    axis: { xMin: 0, xMax: 4, yMin: 2, yMax: 8 },
+    standardPoints: [
+      { x: 0, p3: 2.5, p15: 2.9, p50: 3.3, p85: 3.9, p97: 4.4 },
+      { x: 4, p3: 5.5, p15: 6.1, p50: 6.8, p85: 7.5, p97: 8.2 },
+    ],
+    userPoints: [
+      { x: 1, value: 4.1, recordedAt: '2026-09-01', note: '', percentile: 50 },
+      { x: 3.2, value: 5.05, recordedAt: '2026-11-28', note: '', percentile: 2 },
+    ],
+    meta: {
+      standard: 'WHO' as const,
+      axisUnit: 'month' as const,
+      isPremature: true,
+      ageType: 'corrected' as const,
+      diagnostic: { total: 2, usable: 2, skipped: 0 },
+    },
+    assessment: { zone: '偏低', trend: '下降', text: '' },
+  };
+
+  test('buildChartOption 叠画未来 4 周预测虚线及上下置信界并自动扩展坐标轴', () => {
+    const forecastPoints = makeAssessment().forecast.weight!.points;
+    const opt: any = buildChartOption(
+      baseCurveModel as any,
+      { p97: true, p85: true, p50: true, p15: true, p3: true, user: true, forecast: true },
+      'weight',
+      forecastPoints,
+      'month',
+    );
+    const forecastSeries = opt.series.find((s: any) => s.name === '预测');
+    expect(forecastSeries).toBeDefined();
+    expect(forecastSeries.lineStyle.type).toBe('dashed');
+    // 起点与最后一实测点相接，再接 2 个预测点
+    expect(forecastSeries.data).toEqual([
+      [3.2, 5.05],
+      [3.43, 5.1],
+      [4.12, 5.25],
+    ]);
+    expect(opt.series.some((s: any) => s.name === '预测上限')).toBe(true);
+    expect(opt.series.some((s: any) => s.name === '预测下限')).toBe(true);
+    expect(opt.xAxis.max).toBeGreaterThanOrEqual(4.12);
+  });
+
+  test('当预测横轴单位与当前图表横轴单位不一致时不叠加预测线', () => {
+    const forecastPoints = makeAssessment().forecast.weight!.points;
+    const opt: any = buildChartOption(
+      baseCurveModel as any,
+      { p97: true, p85: true, p50: true, p15: true, p3: true, user: true, forecast: true },
+      'weight',
+      forecastPoints,
+      'week',
+    );
+    expect(opt.series.some((s: any) => s.name === '预测')).toBe(false);
+  });
+
+  test('unifiedRisk 存在分歧时透出 unifiedNotice 说明', () => {
+    const model = buildGrowthAlertCardModel(
+      makeAssessment({
+        unifiedRisk: {
+          level: 'red',
+          levelLabel: '红色预警',
+          color: '#D94A4A',
+          sources: { growth: 'orange', carePlan: 'red' },
+          diverged: true,
+          reason: '个性化照护判为红色预警，而生长监测判为橙色预警',
+        },
+      }),
+      'weight',
+    ) as any;
+    expect(model.unifiedNotice).toContain('个性化照护判为红色预警');
+  });
+
+  test('upsertFeedingLog 与 createDevelopmentAssessment 映射正确接口路径', async () => {
+    post.mockClear();
+    await upsertFeedingLog(7, { recordDate: '2026-12-16', feedType: 'mixed', totalVolumeMl: 620, refusal: true });
+    expect(post).toHaveBeenCalledWith('/babies/7/feeding', {
+      recordDate: '2026-12-16',
+      feedType: 'mixed',
+      totalVolumeMl: 620,
+      refusal: true,
+    });
+
+    post.mockClear();
+    await createDevelopmentAssessment(7, { motorDelay: true, assessedBy: '家长自评' });
+    expect(post).toHaveBeenCalledWith('/babies/7/development', {
+      motorDelay: true,
+      assessedBy: '家长自评',
+    });
   });
 });

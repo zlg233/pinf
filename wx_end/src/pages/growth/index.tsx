@@ -14,6 +14,7 @@ import Taro, { usePullDownRefresh } from '@tarojs/taro';
 import { GrowthChartView } from '@/components/growth/GrowthChartView';
 import { GrowthAlertPanel } from '@/components/growth/GrowthAlertPanel';
 import { canShowGrowthNarrative } from '@/components/growth/growthAlertViewModel';
+import { DevelopmentModal, FeedingLogModal } from '@/components/growth/GrowthContextModals';
 import { GrowthRecordList } from '@/components/growth/GrowthRecordList';
 import GrowthRecordModal from '@/components/home/GrowthRecordModal';
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
@@ -60,6 +61,8 @@ export default function GrowthPage() {
 
   // ── 内部状态 ──
   const [showModal, setShowModal] = useState(false);
+  const [showFeedingModal, setShowFeedingModal] = useState(false);
+  const [showDevModal, setShowDevModal] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('chart');
   const [metric, setMetric] = useState<GrowthMetric>('weight');
   const [ageType, setAgeType] = useState<'actual' | 'corrected'>('actual');
@@ -187,6 +190,8 @@ export default function GrowthPage() {
                   void fetchAssessment(currentBaby.id, { withNarrative: true });
                 }
               }}
+              onOpenFeeding={() => setShowFeedingModal(true)}
+              onOpenDevelopment={() => setShowDevModal(true)}
             />
 
             {/* ════ 视图切换 ════ */}
@@ -232,6 +237,8 @@ export default function GrowthPage() {
                 metric={metric}
                 records={currentRecords}
                 ageType={ageType}
+                forecast={currentAssessment?.forecast?.[metric] ?? null}
+                forecastAxisUnit={currentAssessment?.standard?.axisUnit}
                 onMetricChange={setMetric}
                 onAgeTypeChange={isPremature ? setAgeType : undefined}
                 loading={loading}
@@ -270,6 +277,28 @@ export default function GrowthPage() {
         onClose={() => setShowModal(false)}
         onSubmit={handleSubmit}
       />
+
+      {/* ════ 今日喂养与发育评估快捷录入弹窗 ════ */}
+      {currentBaby?.id && (
+        <>
+          <FeedingLogModal
+            visible={showFeedingModal}
+            babyId={currentBaby.id}
+            onClose={() => setShowFeedingModal(false)}
+            onSaved={() => {
+              void fetchAssessment(currentBaby.id);
+            }}
+          />
+          <DevelopmentModal
+            visible={showDevModal}
+            babyId={currentBaby.id}
+            onClose={() => setShowDevModal(false)}
+            onSaved={() => {
+              void fetchAssessment(currentBaby.id);
+            }}
+          />
+        </>
+      )}
     </OrganicBackground>
   );
 }

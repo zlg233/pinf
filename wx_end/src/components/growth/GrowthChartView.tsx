@@ -18,8 +18,7 @@ import { OrganicCard } from '@/components/ui/OrganicCard';
 import { OrganicIcon } from '@/components/ui/OrganicIcon';
 import { buildGrowthCurveModel } from '@/domain/growthCurve/engine';
 import { buildChartOption, SERIES_COLORS, METRIC_META } from './chartOptions';
-import type { GrowthMetric } from '@/types/growth';
-import type { GrowthRecord } from '@/types/growth';
+import type { GrowthForecast, GrowthMetric, GrowthRecord } from '@/types/growth';
 import type { Baby } from '@/types/baby';
 import type { AgeType, StandardMode, RangeMode, ChartStandard } from '@/domain/growthCurve/types';
 import './GrowthChartView.scss';
@@ -31,6 +30,8 @@ export interface GrowthChartViewProps {
   metric: GrowthMetric;
   records: GrowthRecord[];
   ageType: AgeType;
+  forecast?: GrowthForecast | null;
+  forecastAxisUnit?: string;
   onMetricChange: (metric: GrowthMetric) => void;
   onAgeTypeChange?: (ageType: AgeType) => void;
   onRefresh?: () => void;
@@ -39,7 +40,7 @@ export interface GrowthChartViewProps {
 
 // ────────────────────────────── 图例配置 ──────────────────────────────
 
-const LEGEND_KEYS = ['p97', 'p85', 'p50', 'p15', 'p3', 'user'] as const;
+const LEGEND_KEYS = ['p97', 'p85', 'p50', 'p15', 'p3', 'user', 'forecast'] as const;
 type LegendKey = (typeof LEGEND_KEYS)[number];
 
 const LEGEND_LABELS: Record<LegendKey, string> = {
@@ -49,6 +50,7 @@ const LEGEND_LABELS: Record<LegendKey, string> = {
   p15: 'P15',
   p3: 'P3',
   user: '用户',
+  forecast: '预测',
 };
 
 const LEGEND_DOT_COLORS: Record<LegendKey, string> = {
@@ -58,6 +60,7 @@ const LEGEND_DOT_COLORS: Record<LegendKey, string> = {
   p15: SERIES_COLORS.p15,
   p3: SERIES_COLORS.p3,
   user: SERIES_COLORS.user,
+  forecast: SERIES_COLORS.forecast,
 };
 
 // ────────────────────────────── Trend 箭头映射 ──────────────────────────────
@@ -90,6 +93,8 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
   metric,
   records,
   ageType,
+  forecast,
+  forecastAxisUnit,
   onMetricChange,
   onAgeTypeChange,
   onRefresh,
@@ -106,6 +111,7 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
     p15: true,
     p3: true,
     user: true,
+    forecast: true,
   });
   const [tooltipText, setTooltipText] = useState<string | null>(null);
   const [guideVisible, setGuideVisible] = useState(false);
@@ -140,11 +146,24 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
     }
   }, [baby, records, metric, ageType, rangeMode, standardMode, manualStandard]);
 
+  const hasForecast = Boolean(
+    model &&
+      model.userPoints.length > 0 &&
+      forecast?.points?.length &&
+      (!forecastAxisUnit || forecastAxisUnit === model.meta.axisUnit),
+  );
+
   // ── ECharts Option ──
   const chartOption = useMemo(() => {
     if (!model) return null;
-    return buildChartOption(model, legendSelected, metric);
-  }, [model, legendSelected, metric]);
+    return buildChartOption(
+      model,
+      legendSelected,
+      metric,
+      forecast?.points,
+      forecastAxisUnit,
+    );
+  }, [model, legendSelected, metric, forecast, forecastAxisUnit]);
 
   // ── 是否早产 & 显示矫正月龄切换（无回调时不显示按钮） ──
   const showAgeTypeSwitch =
@@ -475,7 +494,7 @@ export const GrowthChartView: React.FC<GrowthChartViewProps> = ({
 
       {/* ════ 图例 ════ */}
       <View className="growth-chart__legend">
-        {LEGEND_KEYS.map((key) => (
+        {LEGEND_KEYS.filter((key) => key !== 'forecast' || hasForecast).map((key) => (
           <View
             key={key}
             className={`growth-chart__legend-chip${legendSelected[key] ? ' growth-chart__legend-chip--active' : ''}`}
