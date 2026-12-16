@@ -244,37 +244,37 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   cardTitle: {
-    fontSize: organicTheme.typography.fontSize.base,
+    fontSize: organicTheme.typography.fontSize.lg,
     fontWeight: organicTheme.typography.fontWeight.semibold,
     color: organicTheme.colors.text.primary,
   },
   badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
     borderRadius: organicTheme.shapes.borderRadius.pill,
   },
   badgeText: {
-    fontSize: organicTheme.typography.fontSize.xs,
+    fontSize: organicTheme.typography.fontSize.base,
     fontWeight: organicTheme.typography.fontWeight.semibold,
   },
   summaryText: {
-    fontSize: organicTheme.typography.fontSize.sm,
+    fontSize: organicTheme.typography.fontSize.md,
     color: organicTheme.colors.text.primary,
-    lineHeight: 20,
+    lineHeight: 24,
   },
   mutedText: {
-    fontSize: organicTheme.typography.fontSize.sm,
+    fontSize: organicTheme.typography.fontSize.md,
     color: organicTheme.colors.text.secondary,
-    lineHeight: 20,
+    lineHeight: 24,
   },
   retryBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
     borderRadius: organicTheme.shapes.borderRadius.pill,
     backgroundColor: organicTheme.colors.primary.pale,
   },
   retryText: {
-    fontSize: organicTheme.typography.fontSize.xs,
+    fontSize: organicTheme.typography.fontSize.base,
     color: '#B85848',
     fontWeight: organicTheme.typography.fontWeight.semibold,
   },
@@ -285,9 +285,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF6EE',
   },
   noticeText: {
-    fontSize: organicTheme.typography.fontSize.xs,
+    fontSize: organicTheme.typography.fontSize.base,
     color: '#9A4A1C',
-    lineHeight: 18,
+    lineHeight: 22,
   },
   detailsBox: {
     marginTop: organicTheme.spacing.sm,
@@ -297,16 +297,16 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   detailLine: {
-    fontSize: organicTheme.typography.fontSize.xs,
+    fontSize: organicTheme.typography.fontSize.base,
     color: organicTheme.colors.text.secondary,
-    lineHeight: 18,
+    lineHeight: 22,
   },
   toggleBtn: {
     marginTop: organicTheme.spacing.xs,
     alignSelf: 'flex-start',
   },
   toggleText: {
-    fontSize: organicTheme.typography.fontSize.xs,
+    fontSize: organicTheme.typography.fontSize.base,
     color: '#B85848',
     fontWeight: organicTheme.typography.fontWeight.semibold,
   },
@@ -326,13 +326,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#F6F3FF',
   },
   forecastColLabel: {
-    fontSize: organicTheme.typography.fontSize.xs,
+    fontSize: organicTheme.typography.fontSize.base,
     color: organicTheme.colors.text.tertiary,
   },
   forecastColValue: {
-    fontSize: organicTheme.typography.fontSize.xs,
+    fontSize: organicTheme.typography.fontSize.base,
     color: organicTheme.colors.text.primary,
-    lineHeight: 18,
+    lineHeight: 22,
   },
   forecastColHighlight: {
     color: '#6B4BC7',
