@@ -32,6 +32,14 @@ const get = mock(async (url: string) => ({
           forecast: { weight: { metric: 'weight', metricLabel: '体重', horizonWeeks: 4, method: 'theil_sen_damped', currentZ: 0.05, currentValue: 6.85, slopePerWeek: -0.0015, r2: 0, residualSd: 0.09, trendLabel: '平稳', verdict: '未来 4 周体重预计维持原有通道，趋势平稳', points: [], notes: [] }, height: null, head: null },
           risk: { level: 'high', label: '高风险', color: '#D94A4A', score: 8, breakdown: { growth: 8, feeding: 0, development: 0 }, matchedRule: 'G1_生长红色预警', explanation: '按高危儿管理', growthAlertLevel: 'red' },
           actions: [{ actor: 'family', priority: 'high', text: '48 小时内就诊' }],
+          narrative: {
+            headline: '当前生长评估：红色预警',
+            summary: '体重 Z=0.05（第51.9百分位）',
+            familyTips: ['48 小时内就诊'],
+            nurseNote: '按高危儿管理',
+            watchPoints: ['体重增速是否持续低于同龄期望'],
+            source: 'template',
+          },
           generatedAt: '2026-12-01T10:00:00Z',
           rulesVersion: 'growth-alert/r1',
         },
@@ -58,6 +66,8 @@ test('完整评估走 GET 并用查询参数传选项，避免前端拼请求体
   });
   expect(result.alert.level).toBe('red');
   expect(result.metrics.weight.latest?.percentile).toBeCloseTo(51.9, 1);
+  expect(result.narrative?.source).toBe('template');
+  expect(result.narrative?.summary).toContain('Z=0.05');
   expect(result.rulesVersion).toBe('growth-alert/r1');
 });
 

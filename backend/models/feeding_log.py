@@ -36,7 +36,7 @@ class FeedingLog(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     __table_args__ = (
-        db.Index("ix_feeding_baby_date", "baby_id", "record_date"),
+        db.UniqueConstraint("baby_id", "record_date", name="uq_feeding_baby_date"),
     )
 
     def to_dict(self):

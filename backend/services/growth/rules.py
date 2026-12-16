@@ -56,12 +56,27 @@ class AlertRules:
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "AlertRules":
-        if not data:
+        if not isinstance(data, dict) or not data:
             return cls()
         base = cls()
-        z_data = data.get("z") or {}
-        z = replace(base.z, **{k: float(v) for k, v in z_data.items() if hasattr(base.z, k)})
-        flat = {k: v for k, v in data.items() if k != "z" and hasattr(base, k) and k != "z"}
+        z_data = data.get("z") if isinstance(data.get("z"), dict) else {}
+        parsed_z = {}
+        for k, v in z_data.items():
+            if hasattr(base.z, k):
+                try:
+                    parsed_z[k] = float(v)
+                except (TypeError, ValueError):
+                    continue
+        z = replace(base.z, **parsed_z)
+        flat = {}
+        for k, v in data.items():
+            if k == "z" or not hasattr(base, k):
+                continue
+            default_val = getattr(base, k)
+            try:
+                flat[k] = int(v) if isinstance(default_val, int) else float(v)
+            except (TypeError, ValueError):
+                continue
         return replace(base, z=z, **flat)
 
 

@@ -385,3 +385,174 @@ def test_model_relationships_declare_delete_orphan():
         User.feeding_logs, User.development_assessments,
     ):
         assert "delete-orphan" in rel.property.cascade
+
+
+# ---------------------------------------------------------------------------
+# 接口限流、异常脱敏、参数边界与同日唯一约束（Follow-up 加固）
+# ---------------------------------------------------------------------------
+
+def test_narrative_rate_limit_blocks_only_when_enabled(app_ctx, monkeypatch):
+    """启用限流后 withNarrative=1 走 AI 桶限流返回 429，withNarrative=0 不受 AI 桶影响。"""
+    from services.growth import llm
+    from utils.rate_limit import clear_rate_limits
+
+    info = _make_family(app_ctx)
+    _add_growth_records(app_ctx, info["baby_id"])
+    client = app_ctx.test_client()
+
+    monkeypatch.setattr(llm, "narrate", lambda facts, use_cache=True: {"source": "template", "summary": "ok"})
+    app_ctx.config["RATE_LIMIT_ENABLED"] = True
+    app_ctx.config["RATE_LIMIT_AI_MAX_ATTEMPTS"] = 2
+    app_ctx.config["RATE_LIMIT_AI_WINDOW_SECONDS"] = 300
+    clear_rate_limits()
+    try:
+        for _ in range(2):
+            r = client.get(f"/api/babies/{info['baby_id']}/growth/assessment?withNarrative=1", headers=_auth(info))
+            assert r.status_code == 200
+
+        blocked = client.get(f"/api/babies/{info['baby_id']}/growth/assessment?withNarrative=1", headers=_auth(info))
+        assert blocked.status_code == 429
+
+        # 不触发大模型解读时，不受 growth_narrative 桶限流
+        no_llm = client.get(f"/api/babies/{info['baby_id']}/growth/assessment?withNarrative=0", headers=_auth(info))
+        assert no_llm.status_code == 200
+    finally:
+        clear_rate_limits()
+        app_ctx.config.pop("RATE_LIMIT_ENABLED", None)
+
+
+def test_growth_routes_sanitize_internal_exceptions(app_ctx, monkeypatch):
+    """路由兜底 500 必须脱敏，绝不把内部异常细节返给前端。"""
+    import routes.growth_alert as growth_alert_mod
+    import routes.growth_context as growth_context_mod
+
+    info = _make_family(app_ctx)
+    client = app_ctx.test_client()
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("secret-db-token-leak")
+
+    monkeypatch.setattr(growth_alert_mod, "_evaluate_from_db", boom)
+    resp1 = client.get(f"/api/babies/{info['baby_id']}/growth/assessment", headers=_auth(info))
+    assert resp1.status_code == 500
+    assert "secret-db-token-leak" not in resp1.get_json()["message"]
+
+    monkeypatch.setattr(growth_context_mod.db.session, "commit", boom)
+    resp2 = _post_feeding(client, info, totalVolumeMl=500)
+    assert resp2.status_code == 500
+    assert "secret-db-token-leak" not in resp2.get_json()["message"]
+
+
+def test_horizon_weeks_clamped_and_malformed_safe(app_ctx):
+    """horizonWeeks 越界或畸形文本不能 500，需钳制到 1..12。"""
+    info = _make_family(app_ctx)
+    _add_growth_records(app_ctx, info["baby_id"])
+    client = app_ctx.test_client()
+
+    r_big = client.get(
+        f"/api/babies/{info['baby_id']}/growth/assessment?horizonWeeks=999",
+        headers=_auth(info),
+    )
+    assert r_big.status_code == 200
+    assert r_big.get_json()["data"]["forecast"]["weight"]["horizonWeeks"] == 12
+
+    r_bad = client.get(
+        f"/api/babies/{info['baby_id']}/growth/assessment?horizonWeeks=abc",
+        headers=_auth(info),
+    )
+    assert r_bad.status_code == 200
+    assert r_bad.get_json()["data"]["forecast"]["weight"]["horizonWeeks"] == 4
+
+
+def test_growth_preview_validates_records_list_and_limit(app_ctx):
+    """/growth/preview 传入非列表或超长 records (>500) 时应返回 400。"""
+    info = _make_family(app_ctx)
+    client = app_ctx.test_client()
+
+    r_not_list = client.post(
+        "/api/growth/preview",
+        json={"birthday": "2026-05-01", "records": "not-a-list"},
+        headers=_auth(info),
+    )
+    assert r_not_list.status_code == 400
+
+    too_many = [
+        {"metric": "weight", "value": 4.0, "unit": "kg", "recordedAt": "2026-08-01"}
+        for _ in range(501)
+    ]
+    r_too_many = client.post(
+        "/api/growth/preview",
+        json={"birthday": "2026-05-01", "records": too_many},
+        headers=_auth(info),
+    )
+    assert r_too_many.status_code == 400
+    assert "500" in r_too_many.get_json()["message"]
+
+
+def test_growth_preview_rate_limit_and_error_sanitized(app_ctx, monkeypatch):
+    """/growth/preview 开启限流后超频返回 429，且内部异常消息脱敏。"""
+    import routes.growth_alert as growth_alert_mod
+    from utils.rate_limit import clear_rate_limits
+
+    info = _make_family(app_ctx)
+    client = app_ctx.test_client()
+    payload = {
+        "birthday": "2026-05-01",
+        "records": [{"metric": "weight", "value": 4.0, "unit": "kg", "recordedAt": "2026-08-01"}],
+    }
+
+    app_ctx.config["RATE_LIMIT_ENABLED"] = True
+    app_ctx.config["RATE_LIMIT_GROWTH_PREVIEW_MAX"] = 2
+    app_ctx.config["RATE_LIMIT_GROWTH_PREVIEW_WINDOW_SECONDS"] = 300
+    clear_rate_limits()
+    try:
+        assert client.post("/api/growth/preview", json=payload, headers=_auth(info)).status_code == 200
+        assert client.post("/api/growth/preview", json=payload, headers=_auth(info)).status_code == 200
+        blocked = client.post("/api/growth/preview", json=payload, headers=_auth(info))
+        assert blocked.status_code == 429
+    finally:
+        clear_rate_limits()
+        app_ctx.config.pop("RATE_LIMIT_ENABLED", None)
+
+    def boom(*args, **kwargs):
+        raise ValueError("secret-preview-path")
+
+    monkeypatch.setattr(growth_alert_mod, "evaluate_baby", boom)
+    bad = client.post("/api/growth/preview", json=payload, headers=_auth(info))
+    assert bad.status_code == 400
+    assert "secret-preview-path" not in bad.get_json()["message"]
+
+
+def test_feeding_unique_constraint_and_upsert_retry(app_ctx, monkeypatch):
+    """数据库层 (baby_id, record_date) 必须唯一；并发 IntegrityError 时 upsert 自动重查覆盖并返回 200。"""
+    from sqlalchemy.exc import IntegrityError
+    import routes.growth_context as growth_context_mod
+
+    info = _make_family(app_ctx)
+    client = app_ctx.test_client()
+    day = date(2026, 11, 28)
+
+    with app_ctx.app_context():
+        db.session.add(FeedingLog(baby_id=info["baby_id"], user_id=info["user_id"], record_date=day, total_volume_ml=400))
+        db.session.commit()
+        db.session.add(FeedingLog(baby_id=info["baby_id"], user_id=info["user_id"], record_date=day, total_volume_ml=500))
+        with pytest.raises(IntegrityError):
+            db.session.commit()
+        db.session.rollback()
+
+    # 模拟并发写：先用 _post_feeding 走首次 commit 抛 IntegrityError，再真正落库
+    orig_commit = growth_context_mod.db.session.commit
+    state = {"calls": 0}
+
+    def flaky_commit():
+        state["calls"] += 1
+        if state["calls"] == 1:
+            raise IntegrityError("INSERT", {}, Exception("UNIQUE constraint failed"))
+        return orig_commit()
+
+    monkeypatch.setattr(growth_context_mod.db.session, "commit", flaky_commit)
+    resp = _post_feeding(client, info, recordDate=day.isoformat(), totalVolumeMl=660, refusal=True)
+    assert resp.status_code == 200
+    assert state["calls"] == 2
+    assert resp.get_json()["data"]["totalVolumeMl"] == 660.0
+    assert resp.get_json()["data"]["refusal"] is True
