@@ -12,6 +12,8 @@ import { View, Text } from '@tarojs/components';
 import Taro, { usePullDownRefresh } from '@tarojs/taro';
 
 import { GrowthChartView } from '@/components/growth/GrowthChartView';
+import { GrowthAlertPanel } from '@/components/growth/GrowthAlertPanel';
+import { canShowGrowthNarrative } from '@/components/growth/growthAlertViewModel';
 import { GrowthRecordList } from '@/components/growth/GrowthRecordList';
 import GrowthRecordModal from '@/components/home/GrowthRecordModal';
 import { OrganicBackground } from '@/components/ui/OrganicBackground';
@@ -19,6 +21,7 @@ import { OrganicCard } from '@/components/ui/OrganicCard';
 import { OrganicIcon } from '@/components/ui/OrganicIcon';
 
 import { useBabyStore } from '@/store/babyStore';
+import { useFeaturesStore } from '@/store/features';
 import { useGrowthStore } from '@/store/growthStore';
 import { useAuthStore } from '@/store';
 
@@ -38,13 +41,19 @@ export default function GrowthPage() {
 
   // ── Store ──
   const { currentBaby, initialize, selectBaby } = useBabyStore();
+  const { features, loaded: featuresLoaded, fetchFeatures } = useFeaturesStore();
   const {
     records,
+    assessments,
     fetch: fetchGrowth,
+    fetchAssessment,
     add: addGrowth,
     update: updateGrowth,
     remove: removeGrowth,
     loading,
+    assessmentLoading,
+    assessmentError,
+    narrativeLoading,
   } = useGrowthStore();
 
   const { isAuthenticated } = useAuthStore();
@@ -55,8 +64,11 @@ export default function GrowthPage() {
   const [metric, setMetric] = useState<GrowthMetric>('weight');
   const [ageType, setAgeType] = useState<'actual' | 'corrected'>('actual');
 
-  // ── 初始化：确保有 baby 数据 ──
+  // ── 初始化：确保有 baby 数据并加载功能开关 ──
   useEffect(() => {
+    if (!featuresLoaded) {
+      fetchFeatures().catch(() => {});
+    }
     if (!isAuthenticated) return;
     if (!currentBaby && babyIdFromRoute) {
       initialize().then(() => {
@@ -65,17 +77,21 @@ export default function GrowthPage() {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── 当 currentBaby 变化时获取成长数据 ──
+  // ── 当 currentBaby 变化时获取成长数据与预警评估 ──
   useEffect(() => {
     if (currentBaby?.id) {
       fetchGrowth(currentBaby.id).catch(() => {});
+      fetchAssessment(currentBaby.id).catch(() => {});
     }
   }, [currentBaby?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── 当前宝宝的成长记录 ──
+  // ── 当前宝宝的成长记录与评估 ──
   const currentRecords = currentBaby?.id
     ? records[currentBaby.id] || []
     : [];
+  const currentAssessment = currentBaby?.id
+    ? assessments[currentBaby.id] ?? null
+    : null;
 
   // ── 是否早产（用于显示矫正月龄切换） ──
   const isPremature = currentBaby
@@ -106,7 +122,10 @@ export default function GrowthPage() {
   const handleRefresh = async () => {
     if (!currentBaby?.id) return;
     try {
-      await fetchGrowth(currentBaby.id);
+      await Promise.allSettled([
+        fetchGrowth(currentBaby.id),
+        fetchAssessment(currentBaby.id),
+      ]);
     } finally {
       Taro.stopPullDownRefresh();
     }
@@ -148,6 +167,27 @@ export default function GrowthPage() {
                 {isPremature ? ' \u2022 早产儿' : ''}
               </Text>
             </OrganicCard>
+
+            {/* ════ 分级预警、综合风险与趋势预测卡片 ════ */}
+            <GrowthAlertPanel
+              assessment={currentAssessment}
+              activeMetric={metric}
+              recordCount={currentRecords.length}
+              loading={assessmentLoading}
+              error={assessmentError}
+              narrativeLoading={narrativeLoading}
+              showNarrativeAction={canShowGrowthNarrative(featuresLoaded, features.ai_qa)}
+              onRetry={() => {
+                if (currentBaby?.id) {
+                  void fetchAssessment(currentBaby.id);
+                }
+              }}
+              onRequestNarrative={() => {
+                if (currentBaby?.id) {
+                  void fetchAssessment(currentBaby.id, { withNarrative: true });
+                }
+              }}
+            />
 
             {/* ════ 视图切换 ════ */}
             <View className="page-growth__view-switch">
