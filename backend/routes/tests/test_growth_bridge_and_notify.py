@@ -20,12 +20,14 @@ def app_ctx(app):
     from routes.growth import growth_bp
     from routes.growth_alert import growth_alert_bp
     from routes.growth_context import growth_context_bp
+    from routes.settings import settings_bp
 
     for name, bp in (
         ("growth", growth_bp),
         ("growth_alert", growth_alert_bp),
         ("growth_context", growth_context_bp),
         ("care_plan", care_plan_bp),
+        ("settings", settings_bp),
     ):
         if name not in app.blueprints:
             app.register_blueprint(bp, url_prefix="/api")
@@ -226,6 +228,8 @@ def test_growth_alert_dispatch_sends_red_immediately_with_dedupe_and_queues_oran
         assert len(sent_calls) == 1
         assert sent_calls[0]["touser"] == "openid_red"
         assert sent_calls[0]["template_id"] == "tpl_growth_001"
+        assert set(sent_calls[0]["data"].keys()) == {"thing1", "thing2", "thing3", "time8"}
+        assert all(isinstance(v, dict) and "value" in v for v in sent_calls[0]["data"].values())
         assert NotificationSubscription.query.filter_by(
             baby_id=baby.id, channel="wechat_mp_growth", status="sent"
         ).count() == 1
@@ -272,3 +276,21 @@ def test_growth_alert_dispatch_sends_red_immediately_with_dedupe_and_queues_oran
             baby_id=orange_family["baby_id"], channel="wechat_mp_growth"
         ).first()
         assert sub_after.status == "sent"
+
+
+def test_settings_features_exposes_growth_template_id(app_ctx):
+    """/api/settings/features 透出 WECHAT_MP_TEMPLATE_GROWTH 供小程序动态拉取订阅授权。"""
+    client = app_ctx.test_client()
+
+    app_ctx.config["WECHAT_MP_TEMPLATE_GROWTH"] = ""
+    res_empty = client.get("/api/settings/features")
+    assert res_empty.status_code == 200
+    assert res_empty.get_json()["data"]["growth_alert_template_id"] == ""
+
+    app_ctx.config["WECHAT_MP_TEMPLATE_GROWTH"] = "aoZOanbD9LuzEhkyWZE9GHIDz41QoFfdRm3hxfVoCvw"
+    res_set = client.get("/api/settings/features")
+    assert res_set.status_code == 200
+    assert (
+        res_set.get_json()["data"]["growth_alert_template_id"]
+        == "aoZOanbD9LuzEhkyWZE9GHIDz41QoFfdRm3hxfVoCvw"
+    )

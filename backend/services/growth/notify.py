@@ -16,7 +16,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Literal
 
+# 微信订阅消息字段：thing 限 20 字、time 为 YYYY年MM月DD日 HH:MM
 LEVEL_LABEL = {"green": "正常", "yellow": "黄色预警", "orange": "橙色预警", "red": "红色预警"}
+LEVEL_REMARK = {
+    "red": "请尽快查看成长评估并咨询儿科",
+    "orange": "请查看成长曲线并持续复测",
+    "yellow": "请打开萌芽护航查看成长曲线",
+}
 
 # 推送优先级：red 走即时，orange 走当日，yellow 进每周汇总，green 不推
 PUSH_POLICY: dict[str, dict] = {
@@ -95,12 +101,14 @@ def build_alert_notification(
                     "orange": "growth_alert_notice",
                     "yellow": "growth_alert_digest"}[level]
 
-    # 微信订阅消息字段：thing 限 20 字、phrase 限 5 字
+    # 对齐微信订阅消息模板 #4060「日程提醒」字段：
+    # thing1(日程主题)、thing2(日程描述)、thing3(备注)、time8(日程时间)
+    remark = LEVEL_REMARK.get(level, "请打开萌芽护航查看成长曲线")
     data = {
-        "thing1": _clip(f"{baby_name}生长预警", THING_MAX),
-        "phrase2": _clip(title, PHRASE_MAX),
-        "thing3": _clip(body, THING_MAX),
-        "date4": now.strftime("%Y-%m-%d"),
+        "thing1": _clip(f"{baby_name}·{title}", THING_MAX),
+        "thing2": _clip(body, THING_MAX),
+        "thing3": _clip(remark, THING_MAX),
+        "time8": now.strftime("%Y年%m月%d日 %H:%M"),
     }
 
     return NotificationPayload(

@@ -644,13 +644,19 @@ def test_notify_orange_is_scheduled_same_day():
 
 
 def test_notify_clips_wechat_field_length():
-    """微信 thing 字段超 20 字会被整条拒收，这里必须截断。"""
+    """微信 thing 字段超 20 字会被整条拒收，这里必须截断并匹配日程提醒模板字段。"""
     long_title = "体重" * 20
     p = notify.build_alert_notification(
-        baby_id=1, baby_name="小满", alert={"level": "red", "reasons": [{"title": long_title}]}
+        baby_id=1,
+        baby_name="小满宝宝超级长昵称测试名称",
+        alert={"level": "red", "reasons": [{"title": long_title}]},
+        now=datetime(2026, 12, 9, 10, 5),
     )
+    assert set(p.data.keys()) == {"thing1", "thing2", "thing3", "time8"}
+    assert len(p.data["thing1"]) <= notify.THING_MAX
+    assert len(p.data["thing2"]) <= notify.THING_MAX
     assert len(p.data["thing3"]) <= notify.THING_MAX
-    assert len(p.data["phrase2"]) <= notify.PHRASE_MAX
+    assert p.data["time8"] == "2026年12月09日 10:05"
 
 
 def test_notify_dedupe_key_includes_date():
