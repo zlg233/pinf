@@ -77,6 +77,14 @@ def test_上下文带出处且受长度上限约束():
     assert len(block) <= 460
 
 
+def test_提示词要求直接作答且按需提示急症():
+    from utils.rag import CONTEXT_FOOTER
+
+    assert "勿每轮套用固定开场白" in CONTEXT_FOOTER
+    assert "仅在用户描述急症" in CONTEXT_FOOTER
+    assert "现有资料不足以回答" not in CONTEXT_FOOTER
+
+
 def test_注入保留用户原话():
     block = "【知识库资料】…"
     assert inject_context("出院后怎么随访", block).endswith("【用户问题】出院后怎么随访")
