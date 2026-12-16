@@ -287,23 +287,48 @@ def test_who_passes_selfcheck():
     assert validation.is_usable("who") is True
 
 
-def test_fenton_is_flagged_broken():
-    """仓库内置 Fenton 表与公认参考值不符，必须被自检拦下。"""
-    issues = validation.validate_standard("fenton")
-    assert any(i["code"] == "ANCHOR_MISMATCH" for i in issues)
+def test_fenton_passes_with_override_and_flags_broken_table():
+    """Fenton 2013 覆盖表生效后应通过自检；若临时注入异常数据，自检仍能拦下。"""
+    assert validation.is_usable("fenton") is True
+
+    orig_table = validation.LMS_TABLE
+    broken = dict(orig_table)
+    broken[("fenton", "weight", "male")] = [(40.0, 1.0, 1677.0, 0.1)]
+    validation.LMS_TABLE = broken
+    try:
+        issues = validation.validate_standard("fenton")
+        assert any(i["code"] == "ANCHOR_MISMATCH" for i in issues)
+    finally:
+        validation.LMS_TABLE = orig_table
+        validation._validation_cache.clear()
 
 
-def test_service_falls_back_when_fenton_broken():
-    """早产儿本应走 Fenton，但数据不可用时自动降级到 WHO + 矫正月龄。"""
-    result = evaluate_baby(
+def test_service_uses_fenton_when_valid_and_falls_back_when_broken():
+    """Fenton 可用时早产儿按 Fenton 评估；模拟自检不通过时自动降级 WHO + 矫正月龄。"""
+    ok_res = evaluate_baby(
         birthday=BIRTH, gender="男", gestational_weeks=GW, due_date=DUE,
-        # 此时 PMA ≈ 43 周，正落在 Fenton 覆盖区间内，首选标准本应是 Fenton
         records=[{"metric": "weight", "value": 3.05, "unit": "kg", "recordedAt": "2026-07-05"}],
         with_narrative=False, now=datetime(2026, 8, 1),
     )
-    assert result["standard"]["standard"] == "who"
-    assert result["standard"]["fallback"]["from"] == "fenton"
-    assert result["standard"]["axis"] == "corrected"
+    assert ok_res["standard"]["standard"] == "fenton"
+    assert ok_res["standard"]["axisUnit"] == "week"
+
+    orig_cache = dict(validation._validation_cache)
+    validation._validation_cache["fenton"] = [
+        {"code": "ANCHOR_MISMATCH", "severity": "error", "message": "mock broken"}
+    ]
+    try:
+        fallback_res = evaluate_baby(
+            birthday=BIRTH, gender="男", gestational_weeks=GW, due_date=DUE,
+            records=[{"metric": "weight", "value": 3.05, "unit": "kg", "recordedAt": "2026-07-05"}],
+            with_narrative=False, now=datetime(2026, 8, 1),
+        )
+        assert fallback_res["standard"]["standard"] == "who"
+        assert fallback_res["standard"]["fallback"]["from"] == "fenton"
+        assert fallback_res["standard"]["axis"] == "corrected"
+    finally:
+        validation._validation_cache.clear()
+        validation._validation_cache.update(orig_cache)
 
 
 # ---------------------------------------------------------------------------

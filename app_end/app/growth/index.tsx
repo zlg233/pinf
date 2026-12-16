@@ -6,7 +6,7 @@ import { GrowthRecordModal } from '@/components/home';
 import { useBabyStore } from '@/store/babyStore';
 import { useGrowthStore } from '@/store/growthStore';
 import { organicTheme } from '@/constants/theme';
-import { GrowthChart, GrowthRecordList } from '@/components/growth';
+import { GrowthAlertPanel, GrowthChart, GrowthRecordList } from '@/components/growth';
 import type { GrowthMetric } from '@/types/growth';
 
 type ViewMode = 'chart' | 'list';
@@ -14,7 +14,18 @@ type ViewMode = 'chart' | 'list';
 export default function GrowthPage() {
   const router = useRouter();
   const { currentBaby } = useBabyStore();
-  const { records, fetch, add, update, remove, loading } = useGrowthStore();
+  const {
+    records,
+    assessments,
+    fetch,
+    fetchAssessment,
+    add,
+    update,
+    remove,
+    loading,
+    assessmentLoading,
+    assessmentError,
+  } = useGrowthStore();
   const [showModal, setShowModal] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('chart');
   const [metric, setMetric] = useState<GrowthMetric>('weight');
@@ -24,10 +35,12 @@ export default function GrowthPage() {
   useEffect(() => {
     if (currentBaby?.id) {
       fetch(currentBaby.id).catch(() => {});
+      fetchAssessment(currentBaby.id).catch(() => {});
     }
-  }, [currentBaby?.id, fetch]);
+  }, [currentBaby?.id, fetch, fetchAssessment]);
 
   const currentRecords = currentBaby?.id ? records[currentBaby.id] || [] : [];
+  const currentAssessment = currentBaby?.id ? assessments[currentBaby.id] ?? null : null;
 
   const isPremature = currentBaby
     ? (currentBaby.gestationalWeeks && currentBaby.gestationalWeeks < 37) || !!currentBaby.dueDate
@@ -52,7 +65,10 @@ export default function GrowthPage() {
     if (!currentBaby?.id) return;
     setIsRefreshing(true);
     try {
-      await fetch(currentBaby.id);
+      await Promise.allSettled([
+        fetch(currentBaby.id),
+        fetchAssessment(currentBaby.id),
+      ]);
     } finally {
       setIsRefreshing(false);
     }
@@ -99,6 +115,20 @@ export default function GrowthPage() {
                 {isPremature && ' • 早产儿'}
               </Text>
             </View>
+
+            {/* 预警与未来 4 周趋势预测卡片 */}
+            <GrowthAlertPanel
+              assessment={currentAssessment}
+              activeMetric={metric}
+              recordCount={currentRecords.length}
+              loading={assessmentLoading}
+              error={assessmentError}
+              onRetry={() => {
+                if (currentBaby?.id) {
+                  void fetchAssessment(currentBaby.id);
+                }
+              }}
+            />
 
             {/* 视图切换 */}
             <View style={styles.viewSwitch}>

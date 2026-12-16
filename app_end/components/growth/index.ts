@@ -5,3 +5,4 @@
 export { GrowthChartView } from './GrowthChartView';
 export { GrowthRecordList } from './GrowthRecordList';
 export { GrowthChart } from './GrowthChart';
+export { GrowthAlertPanel } from './GrowthAlertPanel';

@@ -240,8 +240,11 @@ def evaluate_baby(
             "axisLabel": "胎龄 PMA（周）" if standard == "fenton" else ("矫正月龄（月）" if axis == "corrected" else "实际月龄（月）"),
             "note": standard_note,
             "fallback": fallback,
-            "health": {k: {"usable": v["usable"], "issueCount": v["issueCount"]}
-                       for k, v in validation.summary().items()},
+            "health": {
+                k: {"usable": v["usable"], "issueCount": v["issueCount"]}
+                for k, v in validation.summary().items()
+                if isinstance(v, dict) and "usable" in v
+            },
         },
         "cleaning": clean.to_dict()["stats"],
         "dataIssues": [i.to_dict() for i in clean.issues],

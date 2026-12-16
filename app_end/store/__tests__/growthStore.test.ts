@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useGrowthStore } from '../growthStore';
-import type { GrowthRecord } from '@/types/growth';
+import type { GrowthAssessment, GrowthRecord } from '@/types/growth';
 
 // Mock the growth API
 vi.mock('@/services/api/growth', () => ({
@@ -8,6 +8,7 @@ vi.mock('@/services/api/growth', () => ({
   createGrowth: vi.fn(),
   updateGrowth: vi.fn(),
   deleteGrowth: vi.fn(),
+  fetchGrowthAssessment: vi.fn().mockResolvedValue(null),
 }));
 
 import * as growthApi from '@/services/api/growth';
@@ -125,6 +126,36 @@ describe('growthStore', () => {
 
       expect(growthApi.deleteGrowth).toHaveBeenCalledTimes(1);
       expect(useGrowthStore.getState().records[1]).toHaveLength(0);
+    });
+  });
+
+  describe('fetchAssessment', () => {
+    it('should store assessment on success', async () => {
+      const mockAssessment = {
+        babyId: 1,
+        alert: { level: 'yellow', levelLabel: '黄色预警', reasons: [] },
+      } as unknown as GrowthAssessment;
+      vi.mocked(growthApi.fetchGrowthAssessment).mockResolvedValue(mockAssessment);
+
+      const result = await useGrowthStore.getState().fetchAssessment(1);
+
+      expect(growthApi.fetchGrowthAssessment).toHaveBeenCalledWith(1, {});
+      expect(result).toEqual(mockAssessment);
+      expect(useGrowthStore.getState().assessments[1]).toEqual(mockAssessment);
+      expect(useGrowthStore.getState().assessmentLoading).toBe(false);
+      expect(useGrowthStore.getState().assessmentError).toBeNull();
+    });
+
+    it('should set assessmentError on failure without throwing', async () => {
+      vi.mocked(growthApi.fetchGrowthAssessment).mockRejectedValue(
+        new Error('Assessment failed')
+      );
+
+      const result = await useGrowthStore.getState().fetchAssessment(1);
+
+      expect(result).toBeNull();
+      expect(useGrowthStore.getState().assessmentLoading).toBe(false);
+      expect(useGrowthStore.getState().assessmentError).toBe('Assessment failed');
     });
   });
 
