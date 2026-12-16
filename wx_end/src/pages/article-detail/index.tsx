@@ -7,7 +7,7 @@
  * RN StyleSheet → SCSS + BEM + 主题变量
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, Image, RichText } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 
@@ -16,7 +16,10 @@ import { OrganicCard } from '@/components/ui/OrganicCard';
 
 import * as contentApi from '@/services/api/content';
 import type { ContentArticle } from '@/types/content';
-import { cleanArticleHtml } from '@/utils/articleHtml';
+import {
+  extractArticleImageUrls,
+  parseArticleSegments,
+} from '@/utils/articleHtml';
 
 import './index.scss';
 
@@ -32,7 +35,20 @@ const formatDate = (value?: string | null): string => {
   ).padStart(2, '0')}`;
 };
 
-const cleanHtml = cleanArticleHtml;
+  const segments = useMemo(
+    () => (article?.content ? parseArticleSegments(article.content) : []),
+    [article?.content]
+  );
+
+  const bodyImageUrls = useMemo(
+    () => extractArticleImageUrls(segments),
+    [segments]
+  );
+
+  const handlePreviewImage = useCallback((current: string, urls: string[]) => {
+    if (!current || urls.length === 0) return;
+    Taro.previewImage({ current, urls });
+  }, []);
 
 export default function ArticleDetailPage() {
   // ── 路由参数 ──
@@ -111,6 +127,10 @@ export default function ArticleDetailPage() {
                   src={article.coverUrl}
                   mode="aspectFill"
                   lazyLoad
+                  onClick={() =>
+                    article.coverUrl &&
+                    handlePreviewImage(article.coverUrl, [article.coverUrl])
+                  }
                 />
               ) : (
                 <View className="page-article-detail__cover-placeholder" />
@@ -144,9 +164,34 @@ export default function ArticleDetailPage() {
                 </View>
               )}
 
-              {/* 文章正文（RichText 渲染 HTML） */}
+              {/* 文章正文（图片原生懒加载+全屏预览，其余段落 RichText 渲染） */}
               <View className="page-article-detail__body">
-                <RichText nodes={cleanHtml(article.content)} />
+                {bodyImageUrls.length > 0 && (
+                  <View className="page-article-detail__image-hint">
+                    <Text className="page-article-detail__image-hint-text">
+                      {bodyImageUrls.length > 1
+                        ? '点击图片可全屏放大，左右滑动翻页'
+                        : '点击图片可全屏放大'}
+                    </Text>
+                  </View>
+                )}
+                {segments.map((segment, index) =>
+                  segment.type === 'image' ? (
+                    <Image
+                      key={`img-${index}`}
+                      className="page-article-detail__body-image"
+                      src={segment.src}
+                      mode="widthFix"
+                      lazyLoad
+                      showMenuByLongpress
+                      onClick={() =>
+                        handlePreviewImage(segment.src, bodyImageUrls)
+                      }
+                    />
+                  ) : (
+                    <RichText key={`html-${index}`} nodes={segment.html} />
+                  )
+                )}
               </View>
 
               {/* 底部留白 */}
