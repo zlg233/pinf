@@ -304,6 +304,19 @@ _MIGRATIONS = [
         "id": "2026_12_09_index_development_baby_time",
         "sql": "CREATE INDEX IF NOT EXISTS ix_development_baby_time ON development_assessments(baby_id, assessed_at)",
     },
+    {
+        "id": "2026_12_16_dedup_feeding_logs",
+        "sql": (
+            "DELETE FROM feeding_logs "
+            "WHERE id NOT IN ("
+            "SELECT MAX(id) FROM feeding_logs GROUP BY baby_id, record_date"
+            ")"
+        ),
+    },
+    {
+        "id": "2026_12_16_unique_feeding_baby_date",
+        "sql": "CREATE UNIQUE INDEX IF NOT EXISTS uq_feeding_baby_date ON feeding_logs(baby_id, record_date)",
+    },
 ]
 
 

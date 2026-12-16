@@ -189,6 +189,19 @@ export interface GrowthCleaning {
   issueCount: number;
 }
 
+export interface GrowthNarrative {
+  headline: string;
+  summary: string;
+  familyTips: string[];
+  nurseNote: string;
+  watchPoints: string[];
+  source: 'llm' | 'template' | string;
+  model?: string;
+  usage?: Record<string, unknown>;
+  cached?: boolean;
+  reason?: string;
+}
+
 export interface GrowthAssessment {
   profile: GrowthProfile;
   standard: GrowthStandardInfo;
@@ -202,6 +215,7 @@ export interface GrowthAssessment {
   context?: Record<string, unknown>;
   actions: GrowthAction[];
   charts?: Record<string, unknown>;
+  narrative?: GrowthNarrative;
   generatedAt: string;
   rulesVersion: string;
 }

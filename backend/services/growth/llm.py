@@ -14,10 +14,14 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
+import copy
 import hashlib
 import json
 import logging
 import os
+import threading
+import time
 import urllib.error
 import urllib.request
 from typing import Any
@@ -33,8 +37,10 @@ DEFAULT_EFFORT = os.environ.get("DEEPSEEK_EFFORT", "low")
 MAX_TOKENS = int(os.environ.get("DEEPSEEK_MAX_TOKENS", "3000"))
 TIMEOUT = float(os.environ.get("DEEPSEEK_TIMEOUT", "25"))
 
-_cache: dict[str, dict] = {}
+_CACHE_LOCK = threading.Lock()
+_cache: OrderedDict[str, tuple[float, dict]] = OrderedDict()
 _CACHE_MAX = 256
+_CACHE_TTL_SECONDS = 3600.0
 
 SYSTEM_PROMPT = """你是「早护通」早产儿随访系统的健康解读助手，服务对象是早产儿家长和随访护士。
 
@@ -58,17 +64,65 @@ SYSTEM_PROMPT = """你是「早护通」早产儿随访系统的健康解读助�
 }"""
 
 
+def _get_setting(name: str, default: str) -> str:
+    try:
+        from flask import current_app, has_app_context
+
+        if has_app_context():
+            val = current_app.config.get(name)
+            if val is not None and str(val).strip():
+                return str(val).strip()
+    except Exception:  # pragma: no cover - 无 Flask 上下文或未安装时回退环境变量
+        pass
+    env_val = os.environ.get(name)
+    if env_val is not None and env_val.strip():
+        return env_val.strip()
+    return default
+
+
 def _api_key() -> str:
-    return (os.environ.get("DEEPSEEK_API_KEY") or "").strip()
+    return _get_setting("DEEPSEEK_API_KEY", "")
+
+
+def _base_url() -> str:
+    return _get_setting("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+
+
+def _model() -> str:
+    return _get_setting("DEEPSEEK_MODEL", "deepseek-flash")
+
+
+def _effort() -> str:
+    return _get_setting("DEEPSEEK_EFFORT", "low")
+
+
+def _max_tokens() -> int:
+    try:
+        return max(256, int(_get_setting("DEEPSEEK_MAX_TOKENS", "3000")))
+    except (TypeError, ValueError):
+        return 3000
+
+
+def _timeout() -> float:
+    try:
+        return max(1.0, float(_get_setting("DEEPSEEK_TIMEOUT", "25")))
+    except (TypeError, ValueError):
+        return 25.0
 
 
 def available() -> bool:
     return bool(_api_key())
 
 
+def clear_cache() -> None:
+    """清空解读缓存（供测试或运维重置）。"""
+    with _CACHE_LOCK:
+        _cache.clear()
+
+
 def _post(payload: dict, key: str) -> dict:
     req = urllib.request.Request(
-        f"{DEFAULT_BASE.rstrip('/')}/chat/completions",
+        f"{_base_url().rstrip('/')}/chat/completions",
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
@@ -76,7 +130,7 @@ def _post(payload: dict, key: str) -> dict:
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+    with urllib.request.urlopen(req, timeout=_timeout()) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -85,30 +139,58 @@ def _fingerprint(facts: dict) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
 
+def _get_cached(fp: str) -> dict | None:
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        entry = _cache.get(fp)
+        if entry is None:
+            return None
+        ts, val = entry
+        if now - ts > _CACHE_TTL_SECONDS:
+            _cache.pop(fp, None)
+            return None
+        _cache.move_to_end(fp)
+        return copy.deepcopy(val)
+
+
+def _set_cached(fp: str, result: dict) -> None:
+    if _CACHE_MAX <= 0:
+        return
+    with _CACHE_LOCK:
+        _cache[fp] = (time.monotonic(), copy.deepcopy(result))
+        _cache.move_to_end(fp)
+        while len(_cache) > _CACHE_MAX:
+            _cache.popitem(last=False)
+
+
 def narrate(facts: dict, *, use_cache: bool = True) -> dict:
     """把结构化评估转成解读文案。失败时返回模板结果，`source` 标明来源。"""
-    if not available():
-        return {**fallback(facts), "source": "template", "reason": "未配置 DEEPSEEK_API_KEY"}
+    key = _api_key()
+    if not key:
+        return {**fallback(facts), "source": "template", "reason": "未配置模型服务，已自动切换为规则模板解读"}
 
     fp = _fingerprint(facts)
-    if use_cache and fp in _cache:
-        return {**_cache[fp], "cached": True}
+    if use_cache:
+        cached = _get_cached(fp)
+        if cached is not None:
+            return {**cached, "cached": True}
 
+    model_name = _model()
     payload = {
-        "model": DEFAULT_MODEL,
+        "model": model_name,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": json.dumps(facts, ensure_ascii=False, indent=2)},
         ],
         "temperature": 0.3,
-        "max_tokens": MAX_TOKENS,
-        "effort": DEFAULT_EFFORT,
+        "max_tokens": _max_tokens(),
+        "effort": _effort(),
         "response_format": {"type": "json_object"},
     }
 
     for attempt in (1, 2):
         try:
-            data = _post(payload, _api_key())
+            data = _post(payload, key)
             choice = data["choices"][0]
             content = (choice["message"].get("content") or "").strip()
             if not content:
@@ -124,19 +206,19 @@ def narrate(facts: dict, *, use_cache: bool = True) -> dict:
                 "nurseNote": str(parsed.get("nurseNote", "")).strip(),
                 "watchPoints": [str(x) for x in parsed.get("watchPoints", [])][:4],
                 "source": "llm",
-                "model": data.get("model", DEFAULT_MODEL),
+                "model": data.get("model", model_name),
                 "usage": data.get("usage", {}),
             }
             if not result["summary"]:
                 raise ValueError("模型返回缺少 summary")
-            if len(_cache) < _CACHE_MAX:
-                _cache[fp] = result
-            return result
+            if use_cache:
+                _set_cached(fp, result)
+            return copy.deepcopy(result)
         except (urllib.error.URLError, TimeoutError, KeyError, ValueError, json.JSONDecodeError) as exc:
             log.warning("DeepSeek 解读第 %d 次失败: %s", attempt, exc)
             if attempt == 2:
-                return {**fallback(facts), "source": "template", "reason": str(exc)}
-    return {**fallback(facts), "source": "template"}
+                return {**fallback(facts), "source": "template", "reason": "模型服务暂不可用，已自动切换为规则模板解读"}
+    return {**fallback(facts), "source": "template", "reason": "模型服务暂不可用，已自动切换为规则模板解读"}
 
 
 def fallback(facts: dict) -> dict:

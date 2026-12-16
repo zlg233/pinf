@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
+from sqlalchemy.exc import IntegrityError
 
 from models import db
 from models.baby import Baby
@@ -88,6 +89,20 @@ def list_feeding(current_user, baby_id):
     return jsonify({"status": "success", "data": [log.to_dict() for log in logs]})
 
 
+def _apply_feeding_payload(log: FeedingLog, data: dict, feed_type: str | None) -> None:
+    log.feed_type = feed_type
+    log.total_volume_ml = _clamp(data.get("totalVolumeMl", data.get("total_volume_ml")), 0, 3000)
+    log.feed_count = _clamp(data.get("feedCount", data.get("feed_count")), 0, 40, None)
+    log.breast_duration_min = _clamp(
+        data.get("breastDurationMin", data.get("breast_duration_min")), 0, 1440, None
+    )
+    log.refusal = _as_bool(data.get("refusal", False))
+    log.choking = _as_bool(data.get("choking", False))
+    log.vomiting_count = int(_clamp(data.get("vomitingCount", data.get("vomiting_count")), 0, 30, 0))
+    log.poor_feeding = _as_bool(data.get("poorFeeding", data.get("poor_feeding", False)))
+    log.note = data.get("note")
+
+
 @growth_context_bp.route("/babies/<int:baby_id>/feeding", methods=["POST"])
 @token_required
 def upsert_feeding(current_user, baby_id):
@@ -96,6 +111,8 @@ def upsert_feeding(current_user, baby_id):
         return jsonify({"status": "error", "message": "宝宝不存在或无权限"}), 404
 
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"status": "error", "message": "请求体须为 JSON 对象"}), 400
     try:
         record_date = _parse_date(data.get("recordDate") or data.get("record_date"))
     except ValueError as exc:
@@ -114,27 +131,27 @@ def upsert_feeding(current_user, baby_id):
         else:
             log.user_id = current_user.id
 
-        log.feed_type = feed_type
-        log.total_volume_ml = _clamp(data.get("totalVolumeMl", data.get("total_volume_ml")), 0, 3000)
-        log.feed_count = _clamp(data.get("feedCount", data.get("feed_count")), 0, 40, None)
-        log.breast_duration_min = _clamp(
-            data.get("breastDurationMin", data.get("breast_duration_min")), 0, 1440, None
-        )
-        log.refusal = _as_bool(data.get("refusal", False))
-        log.choking = _as_bool(data.get("choking", False))
-        log.vomiting_count = int(_clamp(data.get("vomitingCount", data.get("vomiting_count")), 0, 30, 0))
-        log.poor_feeding = _as_bool(data.get("poorFeeding", data.get("poor_feeding", False)))
-        log.note = data.get("note")
+        _apply_feeding_payload(log, data, feed_type)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            log = FeedingLog.query.filter_by(baby_id=baby.id, record_date=record_date).first()
+            if log is None:
+                raise
+            log.user_id = current_user.id
+            _apply_feeding_payload(log, data, feed_type)
+            db.session.commit()
 
-        db.session.commit()
         return jsonify({
             "status": "success",
             "message": "已保存",
             "data": log.to_dict(),
         })
-    except Exception as exc:  # pragma: no cover
+    except Exception:  # pragma: no cover
+        current_app.logger.exception("upsert_feeding failed")
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"保存失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "保存失败，请稍后重试"}), 500
 
 
 @growth_context_bp.route("/feeding/<int:log_id>", methods=["DELETE"])
@@ -151,9 +168,10 @@ def delete_feeding(current_user, log_id):
         db.session.delete(log)
         db.session.commit()
         return jsonify({"status": "success", "message": "已删除"})
-    except Exception as exc:  # pragma: no cover
+    except Exception:  # pragma: no cover
+        current_app.logger.exception("delete_feeding failed")
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"删除失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "删除失败，请稍后重试"}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -209,9 +227,10 @@ def create_development(current_user, baby_id):
         db.session.add(item)
         db.session.commit()
         return jsonify({"status": "success", "message": "已保存", "data": item.to_dict()})
-    except Exception as exc:  # pragma: no cover
+    except Exception:  # pragma: no cover
+        current_app.logger.exception("create_development failed")
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"保存失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "保存失败，请稍后重试"}), 500
 
 
 @growth_context_bp.route("/development/<int:assessment_id>", methods=["DELETE"])
@@ -228,6 +247,7 @@ def delete_development(current_user, assessment_id):
         db.session.delete(item)
         db.session.commit()
         return jsonify({"status": "success", "message": "已删除"})
-    except Exception as exc:  # pragma: no cover
+    except Exception:  # pragma: no cover
+        current_app.logger.exception("delete_development failed")
         db.session.rollback()
-        return jsonify({"status": "error", "message": f"删除失败: {exc}"}), 500
+        return jsonify({"status": "error", "message": "删除失败，请稍后重试"}), 500

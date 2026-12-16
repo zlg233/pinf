@@ -18,22 +18,9 @@ Z 分数、生长速度、跨百分位带。两套逻辑各有侧重，都实现
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Iterable, Sequence
+from typing import Iterable
 
-# 对外统一的四级色卡（照护计划侧没有 yellow，合并时按 green 处理并标注）
-LEVEL_RANK: dict[str, int] = {"green": 0, "yellow": 1, "orange": 2, "red": 3}
-LEVEL_LABEL: dict[str, str] = {
-    "green": "正常",
-    "yellow": "黄色预警",
-    "orange": "橙色预警",
-    "red": "红色预警",
-}
-LEVEL_COLOR: dict[str, str] = {
-    "green": "#2E9E5B",
-    "yellow": "#E8B23A",
-    "orange": "#E8823A",
-    "red": "#D0453F",
-}
+from .rules import LEVEL_COLOR, LEVEL_LABEL, LEVEL_ORDER as LEVEL_RANK
 
 SOURCE_LABEL = {
     "growth": "生长监测（Z 分数 / 生长速度 / 跨百分位带）",
@@ -128,12 +115,14 @@ def to_care_plan_checkin(
     if today_volume is not None:
         out["daily_milk_ml"] = round(today_volume, 1)
 
-    refused = 0
-    for i in range(3):
-        log = by_day.get(ref - timedelta(days=i))
-        if log and bool(log.get("refusal")):
+    start = next((i for i in range(3) if by_day.get(ref - timedelta(days=i)) is not None), None)
+    if start is not None:
+        refused = 0
+        for j in range(start, 3):
+            log = by_day.get(ref - timedelta(days=j))
+            if not log or not bool(log.get("refusal")):
+                break
             refused += 1
-    if by_day:
         out["refused_meals_count"] = refused
 
     recent = [v for v in (volume_of(ref - timedelta(days=i)) for i in range(3)) if v]

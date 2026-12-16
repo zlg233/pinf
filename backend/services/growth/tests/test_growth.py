@@ -19,7 +19,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from services.growth import cleaning, forecast, risk, standards, validation  # noqa: E402
-from services.growth import care_bridge, feeding_context, notify  # noqa: E402
+from services.growth import care_bridge, feeding_context, llm, notify, rules  # noqa: E402
 from services.growth.alerts import MetricPoint, evaluate  # noqa: E402
 from services.growth.rules import AlertRules  # noqa: E402
 from services.growth.service import evaluate_baby  # noqa: E402
@@ -490,8 +490,11 @@ def test_bridge_handles_missing_side():
 
 
 def test_bridge_color_is_single_source():
+    assert care_bridge.LEVEL_COLOR == rules.LEVEL_COLOR
+    assert care_bridge.LEVEL_LABEL == rules.LEVEL_LABEL
+    assert care_bridge.LEVEL_RANK == rules.LEVEL_ORDER
     for level, color in (("green", "#2E9E5B"), ("yellow", "#E8B23A"),
-                         ("orange", "#E8823A"), ("red", "#D0453F")):
+                         ("orange", "#E8823A"), ("red", "#D94A4A")):
         assert care_bridge.merge_levels(level, None)["color"] == color
 
 
@@ -516,6 +519,43 @@ def test_checkin_computes_milk_drop():
     checkin = care_bridge.to_care_plan_checkin(logs, reference_date=ref)
     assert "milk_drop_percent" in checkin
     assert checkin["milk_drop_percent"] > 0
+
+
+def test_checkin_omits_refusal_when_recent_window_empty():
+    """只有 10 天前历史记录而近 3 天无日记时，不应输出 refused_meals_count。"""
+    ref = date(2026, 12, 1)
+    logs = [_feed_log(10, datetime(2026, 12, 1), totalVolumeMl=500, refusal=True)]
+    checkin = care_bridge.to_care_plan_checkin(logs, reference_date=ref)
+    assert "refused_meals_count" not in checkin
+
+
+def test_checkin_counts_only_consecutive_refusal():
+    """只在近 3 天内按连续拒奶计数，避免非连续误触发红灯。"""
+    ref_dt = datetime(2026, 12, 1)
+    ref = ref_dt.date()
+
+    # 今天拒奶、昨天正常、前天拒奶 -> 仅连续 1 天
+    gap_logs = [
+        _feed_log(0, ref_dt, refusal=True),
+        _feed_log(1, ref_dt, refusal=False),
+        _feed_log(2, ref_dt, refusal=True),
+    ]
+    assert care_bridge.to_care_plan_checkin(gap_logs, reference_date=ref)["refused_meals_count"] == 1
+
+    # 今天正常、昨天和前天拒奶 -> 当前未连续拒奶，返回 0
+    recovered_logs = [
+        _feed_log(0, ref_dt, refusal=False),
+        _feed_log(1, ref_dt, refusal=True),
+        _feed_log(2, ref_dt, refusal=True),
+    ]
+    assert care_bridge.to_care_plan_checkin(recovered_logs, reference_date=ref)["refused_meals_count"] == 0
+
+    # 今天缺失记录、昨天和前天连续拒奶 -> 从最近有记录日（昨天）起算连续 2 天
+    missing_today_logs = [
+        _feed_log(1, ref_dt, refusal=True),
+        _feed_log(2, ref_dt, refusal=True),
+    ]
+    assert care_bridge.to_care_plan_checkin(missing_today_logs, reference_date=ref)["refused_meals_count"] == 2
 
 
 # ---------------------------------------------------------------------------
@@ -601,6 +641,163 @@ def test_should_push_only_on_escalation():
     assert notify.should_push("orange", "red") is True
     assert notify.should_push("orange", "yellow") is False
     assert notify.should_push("red", "red") is False
+
+
+# ---------------------------------------------------------------------------
+# 12. LLM 动态配置、线程安全 LRU+TTL 缓存与降级脱敏
+# ---------------------------------------------------------------------------
+
+def test_llm_reads_flask_config_dynamically():
+    """Flask app.config 中的 DeepSeek 配置应优先于模块导入期默认值生效。"""
+    import os
+    from flask import Flask
+
+    llm.clear_cache()
+    app = Flask(__name__)
+    app.config["DEEPSEEK_API_KEY"] = "flask-cfg-key"
+    app.config["DEEPSEEK_MODEL"] = "deepseek-chat-test"
+    app.config["DEEPSEEK_BASE_URL"] = "https://mock.deepseek.local/v1"
+
+    captured = {}
+    orig_post = llm._post
+    old_env_key = os.environ.pop("DEEPSEEK_API_KEY", None)
+
+    def fake_post(payload, key):
+        captured["key"] = key
+        captured["model"] = payload.get("model")
+        captured["base"] = llm._base_url()
+        return {
+            "model": payload.get("model"),
+            "usage": {"total_tokens": 12},
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {
+                    "content": (
+                        '{"headline":"结论","summary":"体重 Z=0.10",'
+                        '"familyTips":["继续喂养"],"nurseNote":"常规随访","watchPoints":["体重增速"]}'
+                    )
+                },
+            }],
+        }
+
+    llm._post = fake_post
+    try:
+        with app.app_context():
+            assert llm.available() is True
+            out = llm.narrate({"alert": {"level": "green"}, "metrics": {}}, use_cache=False)
+            assert out["source"] == "llm"
+            assert captured["key"] == "flask-cfg-key"
+            assert captured["model"] == "deepseek-chat-test"
+            assert captured["base"] == "https://mock.deepseek.local/v1"
+    finally:
+        llm._post = orig_post
+        llm.clear_cache()
+        if old_env_key is not None:
+            os.environ["DEEPSEEK_API_KEY"] = old_env_key
+
+
+def test_llm_cache_deepcopy_lru_and_ttl():
+    """缓存需深拷贝隔离、超出上限按 LRU 淘汰、过期按 TTL 失效。"""
+    import os
+    import time
+
+    llm.clear_cache()
+    old_env_key = os.environ.get("DEEPSEEK_API_KEY")
+    os.environ["DEEPSEEK_API_KEY"] = "test-key-cache"
+    orig_post = llm._post
+    orig_max = llm._CACHE_MAX
+    orig_ttl = llm._CACHE_TTL_SECONDS
+    calls = {"n": 0}
+
+    def fake_post(payload, key):
+        calls["n"] += 1
+        return {
+            "model": "deepseek-flash",
+            "usage": {"total_tokens": calls["n"]},
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {
+                    "content": (
+                        '{"headline":"h","summary":"s ' + str(calls["n"]) + '",'
+                        '"familyTips":["tip1"],"nurseNote":"n","watchPoints":["w1"]}'
+                    )
+                },
+            }],
+        }
+
+    llm._post = fake_post
+    try:
+        f1 = {"id": 1}
+        f2 = {"id": 2}
+        f3 = {"id": 3}
+
+        # 深拷贝隔离：修改返回体不能污染缓存
+        res1 = llm.narrate(f1, use_cache=True)
+        res1["familyTips"].append("mutated")
+        res1_cached = llm.narrate(f1, use_cache=True)
+        assert res1_cached["cached"] is True
+        assert "mutated" not in res1_cached["familyTips"]
+        assert calls["n"] == 1
+
+        # LRU 淘汰：容量为 2，访问 f2 -> 再访问 f1 使其变成最新 -> 写入 f3 应淘汰 f2
+        llm.clear_cache()
+        calls["n"] = 0
+        llm._CACHE_MAX = 2
+        llm.narrate(f1, use_cache=True)
+        llm.narrate(f2, use_cache=True)
+        llm.narrate(f1, use_cache=True)  # refresh f1
+        llm.narrate(f3, use_cache=True)  # evicts f2
+        assert calls["n"] == 3
+        llm.narrate(f1, use_cache=True)
+        assert calls["n"] == 3  # f1 still cached
+        llm.narrate(f2, use_cache=True)
+        assert calls["n"] == 4  # f2 was evicted
+
+        # TTL 过期
+        llm.clear_cache()
+        calls["n"] = 0
+        llm._CACHE_MAX = 10
+        llm._CACHE_TTL_SECONDS = 0.05
+        llm.narrate(f1, use_cache=True)
+        time.sleep(0.08)
+        res_expired = llm.narrate(f1, use_cache=True)
+        assert calls["n"] == 2
+        assert res_expired.get("cached") is not True
+    finally:
+        llm._post = orig_post
+        llm._CACHE_MAX = orig_max
+        llm._CACHE_TTL_SECONDS = orig_ttl
+        llm.clear_cache()
+        if old_env_key is None:
+            os.environ.pop("DEEPSEEK_API_KEY", None)
+        else:
+            os.environ["DEEPSEEK_API_KEY"] = old_env_key
+
+
+def test_llm_error_reason_is_sanitized():
+    """模型调用抛异常降级时，不能把底层 URL/密钥等异常原文暴露到响应 reason。"""
+    import os
+
+    llm.clear_cache()
+    old_env_key = os.environ.get("DEEPSEEK_API_KEY")
+    os.environ["DEEPSEEK_API_KEY"] = "test-key-err"
+    orig_post = llm._post
+
+    def failing_post(payload, key):
+        raise ValueError("secret-internal-endpoint-token-leak")
+
+    llm._post = failing_post
+    try:
+        res = llm.narrate({"alert": {"level": "green"}, "metrics": {}}, use_cache=False)
+        assert res["source"] == "template"
+        assert "secret-internal-endpoint-token-leak" not in res["reason"]
+    finally:
+        llm._post = orig_post
+        llm.clear_cache()
+        if old_env_key is None:
+            os.environ.pop("DEEPSEEK_API_KEY", None)
+        else:
+            os.environ["DEEPSEEK_API_KEY"] = old_env_key
 
 
 # ---------------------------------------------------------------------------
