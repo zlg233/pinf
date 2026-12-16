@@ -19,6 +19,7 @@ from models import db
 from models.baby import Baby
 from models.development_assessment import DevelopmentAssessment
 from models.feeding_log import FeedingLog
+from services.growth.alert_dispatch import dispatch_growth_alert
 from utils.auth import token_required
 
 growth_context_bp = Blueprint("growth_context", __name__)
@@ -143,10 +144,12 @@ def upsert_feeding(current_user, baby_id):
             _apply_feeding_payload(log, data, feed_type)
             db.session.commit()
 
+        log_payload = log.to_dict()
+        dispatch_growth_alert(baby, current_user)
         return jsonify({
             "status": "success",
             "message": "已保存",
-            "data": log.to_dict(),
+            "data": log_payload,
         })
     except Exception:  # pragma: no cover
         current_app.logger.exception("upsert_feeding failed")
@@ -226,7 +229,9 @@ def create_development(current_user, baby_id):
         )
         db.session.add(item)
         db.session.commit()
-        return jsonify({"status": "success", "message": "已保存", "data": item.to_dict()})
+        item_payload = item.to_dict()
+        dispatch_growth_alert(baby, current_user)
+        return jsonify({"status": "success", "message": "已保存", "data": item_payload})
     except Exception:  # pragma: no cover
         current_app.logger.exception("create_development failed")
         db.session.rollback()
