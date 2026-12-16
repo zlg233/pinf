@@ -15,7 +15,9 @@ from models import db
 from models.appointment import Appointment
 from models.baby import Baby
 from models.care_plan import BabyCareProfile, CarePlan, CareTaskLog
+from models.feeding_log import FeedingLog
 from models.growth import GrowthRecord
+from services.growth.care_bridge import to_care_plan_checkin
 from utils.care_plan_ai import customize_weekly_focus_via_n8n
 from utils.care_plan_engine import calculate_age_metrics, evaluate_preterm_care_plan
 
@@ -76,6 +78,23 @@ def _find_upcoming_appointment(baby_id: int) -> dict[str, Any] | None:
     return appt.to_dict() if appt else None
 
 
+def _derive_feeding_checkin(baby_id: int, reference_date: date | None = None) -> dict[str, Any]:
+    """从喂养日记自动折算照护计划所需的 checkin 字段，缺省安全返回空字典。"""
+    try:
+        anchor = reference_date or date.today()
+        since = anchor - timedelta(days=14)
+        logs = (
+            FeedingLog.query.filter_by(baby_id=baby_id)
+            .filter(FeedingLog.record_date >= since, FeedingLog.record_date <= anchor)
+            .order_by(FeedingLog.record_date.asc())
+            .all()
+        )
+        return to_care_plan_checkin([x.to_dict() for x in logs], reference_date=reference_date)
+    except Exception:
+        db.session.rollback()
+        return {}
+
+
 def generate_and_save_baby_care_plan(
     user_id: int,
     baby: Baby,
@@ -92,7 +111,8 @@ def generate_and_save_baby_care_plan(
     growth_dicts = [g.to_dict() for g in growth_rows]
     upcoming_appt = _find_upcoming_appointment(baby.id)
     baby_dict = baby.to_dict()
-    chk = checkin or {}
+    derived_chk = _derive_feeding_checkin(baby.id, reference_date)
+    chk = {**derived_chk, **(checkin or {})}
 
     evaluation = evaluate_preterm_care_plan(
         baby=baby_dict,
@@ -171,11 +191,13 @@ def get_baby_health_summary(baby_id: int, user_id: int | None = None) -> dict[st
     ).first()
 
     age = calculate_age_metrics(baby.to_dict())
+    plan_checkin = ((active_plan.input_snapshot or {}).get("checkin") if active_plan else None) or {}
+    merged_checkin = {**_derive_feeding_checkin(baby.id), **plan_checkin}
     eval_preview = evaluate_preterm_care_plan(
         baby=baby.to_dict(),
         profile=profile_dict,
         growth_records=[g.to_dict() for g in growth_rows],
-        checkin=(active_plan.input_snapshot or {}).get("checkin") if active_plan else {},
+        checkin=merged_checkin,
     )
 
     metrics = eval_preview["metrics"]

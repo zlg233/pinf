@@ -3,6 +3,7 @@ from flask import Blueprint, jsonify, request
 from models import db
 from models.baby import Baby
 from models.growth import GrowthRecord
+from services.growth.alert_dispatch import dispatch_growth_alert
 from utils.auth import token_required, validate_request_data
 
 growth_bp = Blueprint("growth", __name__)
@@ -72,6 +73,7 @@ def create_growth(current_user, baby_id, data):
         )
         db.session.add(record)
         db.session.commit()
+        dispatch_growth_alert(baby, current_user)
         return jsonify({"status": "success", "message": "创建成功", "data": record.to_dict()})
     except ValueError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 400
@@ -104,6 +106,8 @@ def update_growth(current_user, record_id):
         if "note" in data:
             record.note = data.get("note")
         db.session.commit()
+        if record.baby:
+            dispatch_growth_alert(record.baby, current_user)
         return jsonify({"status": "success", "message": "更新成功", "data": record.to_dict()})
     except ValueError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 400

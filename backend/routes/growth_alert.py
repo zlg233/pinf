@@ -19,10 +19,11 @@ from flask import Blueprint, current_app, jsonify, request
 
 from models import db
 from models.baby import Baby
+from models.care_plan import CarePlan
 from models.development_assessment import DevelopmentAssessment
 from models.feeding_log import FeedingLog
 from models.growth import GrowthRecord
-from services.growth import AlertRules, evaluate_baby, validation
+from services.growth import AlertRules, care_bridge, evaluate_baby, validation
 from utils.auth import token_required
 from utils.rate_limit import check_rate_limit
 
@@ -149,11 +150,31 @@ def _stored_context(baby_id: int, days: int = 30) -> tuple[list[dict], list[dict
         return [], []
 
 
+def _attach_unified_view(baby_id: int, result: dict) -> dict:
+    """将活跃照护计划与生长预警通过 care_bridge 合并取高，消弭两套风险等级分歧。"""
+    care_plan_dict = None
+    try:
+        plan = CarePlan.query.filter_by(
+            subject_type="baby", subject_id=baby_id, is_active=True
+        ).first()
+        if plan is not None:
+            care_plan_dict = {
+                "riskLevel": plan.risk_level,
+                "signals": (plan.plan_content or {}).get("triggeredSignals") or [],
+            }
+    except Exception:
+        db.session.rollback()
+        care_plan_dict = None
+
+    result["unifiedRisk"] = care_bridge.build_unified_view(result, care_plan_dict)
+    return result
+
+
 def _evaluate_from_db(baby: Baby, ctx: dict, now: datetime | None = None) -> dict:
     feeding_logs, dev_assessments = (
         _stored_context(baby.id) if ctx.get("use_stored_context", True) else ([], [])
     )
-    return evaluate_baby(
+    result = evaluate_baby(
         birthday=baby.birthday,
         gender=baby.gender or "男",
         gestational_weeks=baby.gestational_weeks,
@@ -168,6 +189,7 @@ def _evaluate_from_db(baby: Baby, ctx: dict, now: datetime | None = None) -> dic
         with_narrative=ctx["with_narrative"],
         now=now,
     )
+    return _attach_unified_view(baby.id, result)
 
 
 @growth_alert_bp.route("/babies/<int:baby_id>/growth/assessment", methods=["POST", "GET"])
@@ -206,6 +228,7 @@ def growth_alert_only(current_user, baby_id):
             "data": {
                 "alert": result["alert"],
                 "risk": result["risk"],
+                "unifiedRisk": result["unifiedRisk"],
                 "standard": result["standard"],
                 "actions": result["actions"],
             },
