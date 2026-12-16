@@ -41,7 +41,22 @@ def _get_baby_context_block(user_id, baby_id):
         return ""
 
 
-def _build_payload(user_id, content, rag=None, baby_id=None):
+def _resolve_session_key(user_id, baby_id, fallback_id=0):
+    """按用户、宝宝与当前会话首条消息 ID 生成 n8n 记忆隔离键。
+
+    清空历史记录后该维度下首条消息 ID 会自然递增，从而自动切换为全新 n8n 记忆会话。
+    """
+    first_id = (
+        db.session.query(db.func.min(ChatMessage.id))
+        .filter_by(user_id=user_id, baby_id=baby_id)
+        .scalar()
+    )
+    if not first_id:
+        first_id = fallback_id
+    return f"u{user_id}:b{baby_id or 0}:s{first_id}"
+
+
+def _build_payload(user_id, content, rag=None, baby_id=None, session_key=None):
     """把检索到的已审核资料与宝宝健康画像拼进发给 n8n 的 message；失败时退回原话。
 
     数据库里仍然只保存用户原话（见 send_message），资料与画像不进聊天记录。
@@ -66,7 +81,8 @@ def _build_payload(user_id, content, rag=None, baby_id=None):
 
     return {
         "user_id": user_id,
-        "message": message
+        "session_key": session_key or f"u{user_id}:b{baby_id or 0}",
+        "message": message,
     }, sources
 
 
@@ -111,11 +127,16 @@ def send_message(current_user, data):
 
     from utils.rag import get_rag_service
 
+    baby_id = baby.id if baby else None
+    session_key = _resolve_session_key(
+        current_user.id, baby_id, fallback_id=user_message.id
+    )
     payload, sources = _build_payload(
         current_user.id,
         data["content"],
         rag=get_rag_service(),
-        baby_id=baby.id if baby else None,
+        baby_id=baby_id,
+        session_key=session_key,
     )
 
     n8n_response, error = send_to_n8n(payload)
