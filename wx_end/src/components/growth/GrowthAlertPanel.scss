@@ -13,7 +13,7 @@
 
 .growth-alert-panel__empty-text {
   flex: 1;
-  font-size: $font-size-md;
+  font-size: $font-size-base;
   color: $organic-text-secondary;
   line-height: 1.5;
 }
@@ -28,7 +28,7 @@
 
 .growth-alert-panel__error-text {
   flex: 1;
-  font-size: $font-size-md;
+  font-size: $font-size-base;
   color: $organic-text-secondary;
   line-height: 1.45;
 }
@@ -41,7 +41,7 @@
 }
 
 .growth-alert-panel__retry-text {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   font-weight: $font-weight-semibold;
   color: $organic-primary-text;
 }
@@ -66,7 +66,7 @@
 }
 
 .growth-alert-panel__title {
-  font-size: $font-size-lg;
+  font-size: $font-size-md;
   font-weight: $font-weight-semibold;
   color: $organic-text-primary;
 }
@@ -81,13 +81,13 @@
 }
 
 .growth-alert-panel__pill-text {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   font-weight: $font-weight-semibold;
 }
 
 .growth-alert-panel__summary {
   display: block;
-  font-size: $font-size-md;
+  font-size: $font-size-base;
   color: $organic-text-primary;
   line-height: 1.55;
 }
@@ -101,7 +101,7 @@
 }
 
 .growth-alert-panel__unified-notice-text {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   color: #9A4A1C;
   line-height: 1.5;
 }
@@ -122,7 +122,7 @@
 }
 
 .growth-alert-panel__reason-chip-text {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   color: $organic-text-secondary;
 }
 
@@ -142,19 +142,19 @@
 }
 
 .growth-alert-panel__detail-heading {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   font-weight: $font-weight-semibold;
   color: $organic-text-secondary;
 }
 
 .growth-alert-panel__detail-item {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   color: $organic-text-primary;
   line-height: 1.55;
 }
 
 .growth-alert-panel__meta-note {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   color: $organic-text-tertiary;
   line-height: 1.5;
 }
@@ -172,7 +172,7 @@
 }
 
 .growth-alert-panel__link-text {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   font-weight: $font-weight-semibold;
   color: $organic-primary-text;
 }
@@ -189,7 +189,7 @@
 }
 
 .growth-alert-panel__narrative-btn-text {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   font-weight: $font-weight-semibold;
   color: $organic-primary-text;
 }
@@ -206,9 +206,9 @@
 
 .growth-alert-panel__context-btn {
   flex: 1;
-  min-width: 118px;
+  min-width: 108px;
   white-space: nowrap;
-  padding: 9px 12px;
+  padding: 8px 10px;
   border-radius: $radius-pill;
   background-color: $organic-bg-cream;
   border: 1px solid $organic-border-light;
@@ -223,7 +223,7 @@
 }
 
 .growth-alert-panel__context-btn-text {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   font-weight: $font-weight-medium;
   color: $organic-primary-text;
 }
@@ -244,13 +244,13 @@
 }
 
 .growth-alert-panel__narrative-headline {
-  font-size: $font-size-md;
+  font-size: $font-size-base;
   font-weight: $font-weight-semibold;
   color: $organic-text-primary;
 }
 
 .growth-alert-panel__narrative-summary {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   color: $organic-text-secondary;
   line-height: 1.55;
 }
@@ -263,7 +263,7 @@
 }
 
 .growth-alert-panel__narrative-tip {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   color: $organic-text-primary;
   line-height: 1.5;
 }
@@ -292,7 +292,7 @@
 }
 
 .growth-alert-panel__trend-text {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   font-weight: $font-weight-semibold;
 }
 
@@ -314,7 +314,7 @@
 
 .growth-alert-panel__forecast-verdict {
   display: block;
-  font-size: $font-size-md;
+  font-size: $font-size-base;
   color: $organic-text-primary;
   line-height: 1.55;
   margin-bottom: $spacing-xs;
@@ -327,7 +327,7 @@
 }
 
 .growth-alert-panel__forecast-line {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   color: $organic-text-secondary;
   line-height: 1.45;
 }
@@ -362,12 +362,12 @@
 }
 
 .growth-alert-panel__forecast-col-label {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   color: $organic-text-tertiary;
 }
 
 .growth-alert-panel__forecast-col-value {
-  font-size: $font-size-base;
+  font-size: $font-size-sm;
   color: $organic-text-primary;
   line-height: 1.45;
 }
