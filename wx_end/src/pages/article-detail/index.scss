@@ -202,9 +202,25 @@
 .page-article-detail__body-image {
   width: 100%;
   display: block;
+  vertical-align: top;
   border-radius: 8px;
   margin: $spacing-sm 0;
   background-color: $organic-bg-paper;
+}
+
+.page-article-detail__body-image--stack-start {
+  margin: $spacing-sm 0 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.page-article-detail__body-image--stack-middle {
+  margin: 0;
+  border-radius: 0;
+}
+
+.page-article-detail__body-image--stack-end {
+  margin: 0 0 $spacing-sm;
+  border-radius: 0 0 8px 8px;
 }
 
 // ── Bottom Spacer ──

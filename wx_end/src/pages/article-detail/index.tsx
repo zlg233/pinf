@@ -169,29 +169,39 @@ export default function ArticleDetailPage() {
                 {bodyImageUrls.length > 0 && (
                   <View className="page-article-detail__image-hint">
                     <Text className="page-article-detail__image-hint-text">
-                      {bodyImageUrls.length > 1
-                        ? '点击图片可全屏放大，左右滑动翻页'
-                        : '点击图片可全屏放大'}
+                      点击图片可全屏放大查看
                     </Text>
                   </View>
                 )}
-                {segments.map((segment, index) =>
-                  segment.type === 'image' ? (
-                    <Image
-                      key={`img-${index}`}
-                      className="page-article-detail__body-image"
-                      src={segment.src}
-                      mode="widthFix"
-                      lazyLoad
-                      showMenuByLongpress
-                      onClick={() =>
-                        handlePreviewImage(segment.src, bodyImageUrls)
-                      }
-                    />
-                  ) : (
-                    <RichText key={`html-${index}`} nodes={segment.html} />
-                  )
-                )}
+                {segments.map((segment, index) => {
+                  if (segment.type === 'image') {
+                    const prevIsImage = segments[index - 1]?.type === 'image';
+                    const nextIsImage = segments[index + 1]?.type === 'image';
+                    const stackModifier =
+                      !prevIsImage && nextIsImage
+                        ? ' page-article-detail__body-image--stack-start'
+                        : prevIsImage && nextIsImage
+                          ? ' page-article-detail__body-image--stack-middle'
+                          : prevIsImage && !nextIsImage
+                            ? ' page-article-detail__body-image--stack-end'
+                            : '';
+
+                    return (
+                      <Image
+                        key={`img-${index}`}
+                        className={`page-article-detail__body-image${stackModifier}`}
+                        src={segment.src}
+                        mode="widthFix"
+                        lazyLoad
+                        showMenuByLongpress
+                        onClick={() =>
+                          handlePreviewImage(segment.src, bodyImageUrls)
+                        }
+                      />
+                    );
+                  }
+                  return <RichText key={`html-${index}`} nodes={segment.html} />;
+                })}
               </View>
 
               {/* 底部留白 */}
