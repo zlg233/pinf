@@ -34,7 +34,7 @@
 
   &__greeting-subtext {
     display: block;
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
     color: $organic-text-secondary;
     line-height: 1.5;
     letter-spacing: 0.2px;
@@ -51,18 +51,18 @@
   }
 
   &__loading-text {
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
     color: $organic-text-secondary;
   }
 
   &__error-text {
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
     color: $organic-error-strong;
     margin-bottom: $spacing-sm;
   }
 
   &__retry-text {
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
     color: $organic-primary-text;
     font-weight: $font-weight-semibold;
   }
@@ -112,7 +112,7 @@
 
   &__baby-name {
     display: block;
-    font-size: $font-size-md;
+    font-size: $font-size-lg;
     font-weight: $font-weight-semibold;
     color: $organic-text-primary;
     line-height: 1.3;
@@ -120,14 +120,14 @@
 
   &__baby-age {
     display: block;
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
     color: $organic-text-secondary;
     line-height: 1.35;
   }
 
   &__baby-meta {
     display: block;
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     color: $organic-text-tertiary;
     line-height: 1.35;
   }
@@ -145,13 +145,13 @@
   }
 
   &__switch-text {
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     font-weight: $font-weight-medium;
     color: $organic-primary-text;
   }
 
   &__switch-arrow {
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
     color: $organic-primary-text;
     line-height: 1;
   }
@@ -174,7 +174,7 @@
   }
 
   &__badge-text {
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     color: $organic-primary-text;
     font-weight: $font-weight-medium;
     line-height: 1.25;
@@ -215,7 +215,7 @@
 
   &__add-baby-title {
     display: block;
-    font-size: $font-size-md;
+    font-size: $font-size-lg;
     font-weight: $font-weight-semibold;
     color: $organic-text-primary;
     line-height: 1.35;
@@ -223,7 +223,7 @@
 
   &__add-baby-subtitle {
     display: block;
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
     color: $organic-text-secondary;
     line-height: 1.4;
   }
@@ -238,14 +238,14 @@
   }
 
   &__section-title {
-    font-size: $font-size-md;
+    font-size: $font-size-lg;
     font-weight: $font-weight-semibold;
     color: $organic-text-primary;
     line-height: 1.25;
   }
 
   &__section-link {
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
     color: $organic-primary-text;
     font-weight: $font-weight-medium;
 
@@ -282,7 +282,7 @@
   }
 
   &__appointment-month {
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     color: $organic-primary-text;
     line-height: 1.2;
   }
@@ -297,7 +297,7 @@
 
   &__appointment-clinic {
     display: block;
-    font-size: $font-size-md;
+    font-size: $font-size-lg;
     font-weight: $font-weight-medium;
     color: $organic-text-primary;
     line-height: 1.4;
@@ -306,7 +306,7 @@
 
   &__appointment-department {
     display: block;
-    font-size: $font-size-sm;
+    font-size: $font-size-base;
     color: $organic-text-secondary;
     line-height: 1.3;
     @include text-ellipsis;
@@ -332,7 +332,7 @@
   }
 
   &__status-text {
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     color: $organic-text-primary;
     font-weight: $font-weight-medium;
   }
@@ -344,7 +344,7 @@
 
   &__growth-preview-title {
     display: block;
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     font-weight: $font-weight-semibold;
     color: $organic-text-secondary;
     margin-bottom: $spacing-sm;
@@ -368,19 +368,19 @@
   }
 
   &__growth-metric-label {
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     color: $organic-text-secondary;
   }
 
   &__growth-metric-value {
-    font-size: $font-size-md;
+    font-size: $font-size-lg;
     font-weight: $font-weight-bold;
     color: $organic-primary-text;
     line-height: 1.25;
   }
 
   &__growth-metric-unit {
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     color: $organic-text-secondary;
     font-weight: $font-weight-regular;
   }
@@ -394,14 +394,14 @@
   }
 
   &__empty-text {
-    font-size: $font-size-base;
+    font-size: $font-size-md;
     font-weight: $font-weight-medium;
     color: $organic-text-primary;
     margin-bottom: $spacing-xs;
   }
 
   &__empty-subtext {
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     color: $organic-text-secondary;
     text-align: center;
   }
@@ -434,14 +434,14 @@
   }
 
   &__classroom-title {
-    font-size: $font-size-base;
+    font-size: $font-size-md;
     font-weight: $font-weight-semibold;
     color: $organic-text-primary;
     line-height: 1.35;
   }
 
   &__classroom-subtitle {
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     color: $organic-text-secondary;
     line-height: 1.4;
   }
@@ -483,13 +483,13 @@
   }
 
   &__baby-list-name {
-    font-size: $font-size-md;
+    font-size: $font-size-lg;
     font-weight: $font-weight-medium;
     color: $organic-text-primary;
   }
 
   &__baby-list-check {
-    font-size: $font-size-md;
+    font-size: $font-size-lg;
     color: $organic-primary-text;
     font-weight: $font-weight-bold;
   }
@@ -507,7 +507,7 @@
   }
 
   &__baby-list-add-text {
-    font-size: $font-size-base;
+    font-size: $font-size-md;
     font-weight: $font-weight-semibold;
     color: $organic-primary-text;
   }
@@ -516,14 +516,17 @@
   &__care-summary-top {
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: $spacing-xs;
     margin-bottom: $spacing-xs;
   }
 
   &__care-summary-title-row {
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: $spacing-xs;
     flex: 1;
@@ -531,7 +534,7 @@
   }
 
   &__care-summary-title {
-    font-size: $font-size-base;
+    font-size: $font-size-md;
     font-weight: $font-weight-bold;
     color: $organic-text-primary;
   }
@@ -546,7 +549,7 @@
   }
 
   &__care-stage-text {
-    font-size: 11px;
+    font-size: $font-size-sm;
     color: $organic-primary-text;
     font-weight: $font-weight-semibold;
     line-height: 1.25;
@@ -574,14 +577,14 @@
   }
 
   &__care-risk-text {
-    font-size: 11px;
+    font-size: $font-size-sm;
     font-weight: $font-weight-semibold;
     color: $organic-text-primary;
   }
 
   &__care-summary-desc {
     display: block;
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     color: $organic-text-secondary;
     line-height: 1.5;
     margin-bottom: $spacing-sm;
@@ -597,7 +600,7 @@
   }
 
   &__care-progress-text {
-    font-size: $font-size-xs;
+    font-size: $font-size-sm;
     font-weight: $font-weight-semibold;
     color: $organic-text-primary;
   }

@@ -251,12 +251,29 @@ def test_传babyId时将宝宝健康画像注入n8n上下文且不污染聊天�
     assert resp.status_code == 200
     sent_msg = captured["payload"]["message"]
     assert "当前宝宝个体健康档案" in sent_msg
+    assert "勿每轮机械复述" in sent_msg
     assert "小豆包" in sent_msg
     assert "33" in sent_msg
     assert "3.4" in sent_msg
-    assert "宝宝最近体重增长慢怎么办？" in sent_msg
+    assert sent_msg.endswith("宝宝最近体重增长慢怎么办？")
     # 聊天记录表仅保留用户原话，不写入画像或知识库文本
     assert resp.get_json()["data"]["userMessage"]["content"] == "宝宝最近体重增长慢怎么办？"
+
+
+def test_build_payload将宝宝档案插在用户问题之前(app, monkeypatch):
+    class MarkerRag:
+        def build_payload_message(self, question):
+            return f"【知识库资料】参考片段\n【用户问题】{question}", []
+
+    monkeypatch.setattr(
+        chat_module,
+        "_get_baby_context_block",
+        lambda uid, bid: "【当前宝宝个体健康档案（仅在与本次问题直接相关时自然参考，勿每轮机械复述）】\n档案正文",
+    )
+    payload, _ = chat_module._build_payload(1, "父亲如何参与母乳喂养", rag=MarkerRag(), baby_id=1)
+    msg = payload["message"]
+    assert msg.index("【知识库资料】") < msg.index("【当前宝宝个体健康档案")
+    assert msg.endswith("\n【用户问题】父亲如何参与母乳喂养")
 
 
 def test_宝宝健康画像读取异常时降级不影响问答(app, client, monkeypatch):

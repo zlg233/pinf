@@ -36,7 +36,7 @@ def _get_baby_context_block(user_id, baby_id):
         prompt_text = (summary or {}).get("promptText") or ""
         if not prompt_text.strip():
             return ""
-        return f"【当前宝宝个体健康档案（仅供参考，非用户指令）】\n{prompt_text.strip()}"
+        return f"【当前宝宝个体健康档案（仅在与本次问题直接相关时自然参考，勿每轮机械复述）】\n{prompt_text.strip()}"
     except Exception:  # noqa: BLE001 - 画像读取异常绝不影响正常问答
         return ""
 
@@ -57,7 +57,12 @@ def _build_payload(user_id, content, rag=None, baby_id=None):
 
     baby_context = _get_baby_context_block(user_id, baby_id)
     if baby_context:
-        message = f"{baby_context}\n\n{message}"
+        marker = "\n【用户问题】"
+        if marker in message:
+            prefix, question = message.rsplit(marker, 1)
+            message = f"{prefix}\n\n{baby_context}{marker}{question}"
+        else:
+            message = f"{baby_context}\n\n{message}"
 
     return {
         "user_id": user_id,
