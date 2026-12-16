@@ -21,6 +21,12 @@ class User(db.Model):
     notification_subscriptions = db.relationship(
         "NotificationSubscription", backref="user", lazy=True, cascade="all, delete-orphan"
     )
+    feeding_logs = db.relationship(
+        "FeedingLog", backref="user", lazy=True, cascade="all, delete-orphan"
+    )
+    development_assessments = db.relationship(
+        "DevelopmentAssessment", backref="user", lazy=True, cascade="all, delete-orphan"
+    )
 
     def to_dict(self):
         return {
