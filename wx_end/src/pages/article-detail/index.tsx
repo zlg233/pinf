@@ -35,21 +35,6 @@ const formatDate = (value?: string | null): string => {
   ).padStart(2, '0')}`;
 };
 
-  const segments = useMemo(
-    () => (article?.content ? parseArticleSegments(article.content) : []),
-    [article?.content]
-  );
-
-  const bodyImageUrls = useMemo(
-    () => extractArticleImageUrls(segments),
-    [segments]
-  );
-
-  const handlePreviewImage = useCallback((current: string, urls: string[]) => {
-    if (!current || urls.length === 0) return;
-    Taro.previewImage({ current, urls });
-  }, []);
-
 export default function ArticleDetailPage() {
   // ── 路由参数 ──
   const router = Taro.useRouter();
@@ -84,6 +69,21 @@ export default function ArticleDetailPage() {
   useEffect(() => {
     fetchDetail();
   }, [fetchDetail]);
+
+  const segments = useMemo(
+    () => (article?.content ? parseArticleSegments(article.content) : []),
+    [article?.content]
+  );
+
+  const bodyImageUrls = useMemo(
+    () => extractArticleImageUrls(segments),
+    [segments]
+  );
+
+  const handlePreviewImage = useCallback((current: string, urls: string[]) => {
+    if (!current || urls.length === 0) return;
+    Taro.previewImage({ current, urls });
+  }, []);
 
   // ── 渲染 ──
   return (
