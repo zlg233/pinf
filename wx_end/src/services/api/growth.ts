@@ -1,6 +1,10 @@
 import { api } from './client';
 import type {
   CreateGrowthInput,
+  DevelopmentAssessment,
+  DevelopmentAssessmentInput,
+  FeedingLog,
+  FeedingLogInput,
   GrowthAlertSummary,
   GrowthAssessment,
   GrowthRecord,
@@ -42,5 +46,38 @@ export const fetchGrowthAssessment = async (
 /** 轻量查询：列表页与预警色卡只需要等级、原因与建议动作。 */
 export const fetchGrowthAlert = async (babyId: number): Promise<GrowthAlertSummary> => {
   const res = await api.get<ApiResponse<GrowthAlertSummary>>(`/babies/${babyId}/growth/alert`);
+  return res.data.data;
+};
+
+/** 录入或覆盖当日喂养日记。 */
+export const upsertFeedingLog = async (
+  babyId: number,
+  payload: FeedingLogInput,
+): Promise<FeedingLog> => {
+  const res = await api.post<ApiResponse<FeedingLog>>(`/babies/${babyId}/feeding`, payload);
+  return res.data.data;
+};
+
+export const listFeedingLogs = async (
+  babyId: number,
+  days: number = 30,
+): Promise<FeedingLog[]> => {
+  const res = await api.get<ApiResponse<FeedingLog[]>>(`/babies/${babyId}/feeding`, { days });
+  return res.data.data;
+};
+
+/** 新增发育评估记录。 */
+export const createDevelopmentAssessment = async (
+  babyId: number,
+  payload: DevelopmentAssessmentInput,
+): Promise<DevelopmentAssessment> => {
+  const res = await api.post<ApiResponse<DevelopmentAssessment>>(`/babies/${babyId}/development`, payload);
+  return res.data.data;
+};
+
+export const listDevelopmentAssessments = async (
+  babyId: number,
+): Promise<DevelopmentAssessment[]> => {
+  const res = await api.get<ApiResponse<DevelopmentAssessment[]>>(`/babies/${babyId}/development`);
   return res.data.data;
 };

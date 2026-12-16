@@ -202,6 +202,78 @@ export interface GrowthNarrative {
   reason?: string;
 }
 
+export interface GrowthUnifiedRisk {
+  level: GrowthAlertLevel;
+  levelLabel: string;
+  color: string;
+  sources: {
+    growth: GrowthAlertLevel | null;
+    carePlan: GrowthAlertLevel | null;
+  };
+  diverged: boolean;
+  reason: string | null;
+  carePlanSupportsYellow?: boolean;
+  growthReasons?: Array<{ title?: string; level?: string }>;
+  carePlanSignals?: Array<{ title?: string; level?: string }>;
+}
+
+export type FeedingType = 'breast' | 'formula' | 'mixed';
+
+export interface FeedingLogInput {
+  recordDate: string;
+  feedType?: FeedingType;
+  totalVolumeMl?: number;
+  feedCount?: number;
+  refusal?: boolean;
+  choking?: boolean;
+  vomitingCount?: number;
+  poorFeeding?: boolean;
+  note?: string;
+}
+
+export interface FeedingLog {
+  id: number;
+  babyId: number;
+  recordDate: string;
+  feedType: FeedingType | null;
+  totalVolumeMl: number | null;
+  feedCount: number | null;
+  breastDurationMin: number | null;
+  refusal: boolean;
+  choking: boolean;
+  vomitingCount: number;
+  poorFeeding: boolean;
+  note: string | null;
+  createdAt: string | null;
+}
+
+export interface DevelopmentAssessmentInput {
+  assessedAt?: string;
+  correctedAgeMonths?: number;
+  motorDelay?: boolean;
+  fineMotorDelay?: boolean;
+  languageDelay?: boolean;
+  socialDelay?: boolean;
+  abnormalSigns?: boolean;
+  assessedBy?: string;
+  note?: string;
+}
+
+export interface DevelopmentAssessment {
+  id: number;
+  babyId: number;
+  assessedAt: string | null;
+  correctedAgeMonths: number | null;
+  motorDelay: boolean;
+  fineMotorDelay: boolean;
+  languageDelay: boolean;
+  socialDelay: boolean;
+  abnormalSigns: boolean;
+  assessedBy: string | null;
+  note: string | null;
+  createdAt: string | null;
+}
+
 export interface GrowthAssessment {
   profile: GrowthProfile;
   standard: GrowthStandardInfo;
@@ -212,6 +284,7 @@ export interface GrowthAssessment {
   alert: GrowthAlert;
   forecast: Record<GrowthMetric, GrowthForecast | null>;
   risk: GrowthRisk;
+  unifiedRisk?: GrowthUnifiedRisk;
   context?: Record<string, unknown>;
   actions: GrowthAction[];
   charts?: Record<string, unknown>;
@@ -224,6 +297,7 @@ export interface GrowthAssessment {
 export interface GrowthAlertSummary {
   alert: GrowthAlert;
   risk: GrowthRisk;
+  unifiedRisk?: GrowthUnifiedRisk;
   standard: GrowthStandardInfo;
   actions: GrowthAction[];
 }

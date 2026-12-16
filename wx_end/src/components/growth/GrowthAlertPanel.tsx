@@ -16,6 +16,8 @@ export interface GrowthAlertPanelProps {
   showNarrativeAction: boolean;
   onRetry: () => void;
   onRequestNarrative: () => void;
+  onOpenFeeding?: () => void;
+  onOpenDevelopment?: () => void;
 }
 
 export const GrowthAlertPanel: React.FC<GrowthAlertPanelProps> = ({
@@ -28,6 +30,8 @@ export const GrowthAlertPanel: React.FC<GrowthAlertPanelProps> = ({
   showNarrativeAction,
   onRetry,
   onRequestNarrative,
+  onOpenFeeding,
+  onOpenDevelopment,
 }) => {
   const [expanded, setExpanded] = useState(false);
 
@@ -135,6 +139,14 @@ export const GrowthAlertPanel: React.FC<GrowthAlertPanelProps> = ({
             '当前生长曲线轨迹稳定，请继续保持常规随访记录。'}
         </Text>
 
+        {model.unifiedNotice && (
+          <View className="growth-alert-panel__unified-notice">
+            <Text className="growth-alert-panel__unified-notice-text">
+              综合提醒：{model.unifiedNotice}
+            </Text>
+          </View>
+        )}
+
         {model.alert.reasons.length > 0 && (
           <View className="growth-alert-panel__reason-chips">
             {model.alert.reasons.map((r) => (
@@ -237,6 +249,29 @@ export const GrowthAlertPanel: React.FC<GrowthAlertPanelProps> = ({
           )}
         </View>
 
+        {(onOpenFeeding || onOpenDevelopment) && (
+          <View className="growth-alert-panel__context-actions">
+            {onOpenFeeding && (
+              <View
+                className="growth-alert-panel__context-btn"
+                onClick={onOpenFeeding}
+                hoverClass="growth-alert-panel__btn--pressed"
+              >
+                <Text className="growth-alert-panel__context-btn-text">+ 记今日喂养</Text>
+              </View>
+            )}
+            {onOpenDevelopment && (
+              <View
+                className="growth-alert-panel__context-btn"
+                onClick={onOpenDevelopment}
+                hoverClass="growth-alert-panel__btn--pressed"
+              >
+                <Text className="growth-alert-panel__context-btn-text">+ 记发育评估</Text>
+              </View>
+            )}
+          </View>
+        )}
+
         {model.narrative && (
           <View className="growth-alert-panel__narrative-box">
             <Text className="growth-alert-panel__narrative-headline">
@@ -283,16 +318,30 @@ export const GrowthAlertPanel: React.FC<GrowthAlertPanelProps> = ({
           {model.forecast.verdict}
         </Text>
 
-        <View className="growth-alert-panel__forecast-meta">
-          <Text className="growth-alert-panel__forecast-line">
-            当前：{model.forecast.currentSummary}
-          </Text>
-          {model.forecast.hasPrediction && (
-            <Text className="growth-alert-panel__forecast-line growth-alert-panel__forecast-line--highlight">
-              {model.forecast.predictedSummary}
+        {model.forecast.hasPrediction ? (
+          <View className="growth-alert-panel__forecast-grid">
+            <View className="growth-alert-panel__forecast-col">
+              <Text className="growth-alert-panel__forecast-col-label">当前实测</Text>
+              <Text className="growth-alert-panel__forecast-col-value">
+                {model.forecast.currentSummary}
+              </Text>
+            </View>
+            <View className="growth-alert-panel__forecast-col growth-alert-panel__forecast-col--accent">
+              <Text className="growth-alert-panel__forecast-col-label">
+                第 {model.forecast.horizonWeeks} 周预计
+              </Text>
+              <Text className="growth-alert-panel__forecast-col-value growth-alert-panel__forecast-col-value--highlight">
+                {model.forecast.predictedSummary}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View className="growth-alert-panel__forecast-meta">
+            <Text className="growth-alert-panel__forecast-line">
+              当前：{model.forecast.currentSummary}
             </Text>
-          )}
-        </View>
+          </View>
+        )}
       </OrganicCard>
     </View>
   );
