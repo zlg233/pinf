@@ -18,6 +18,7 @@ export interface GrowthAlertPanelProps {
   onRequestNarrative: () => void;
   onOpenFeeding?: () => void;
   onOpenDevelopment?: () => void;
+  onSubscribeAlert?: () => void;
 }
 
 export const GrowthAlertPanel: React.FC<GrowthAlertPanelProps> = ({
@@ -32,6 +33,7 @@ export const GrowthAlertPanel: React.FC<GrowthAlertPanelProps> = ({
   onRequestNarrative,
   onOpenFeeding,
   onOpenDevelopment,
+  onSubscribeAlert,
 }) => {
   const [expanded, setExpanded] = useState(false);
 
@@ -249,7 +251,7 @@ export const GrowthAlertPanel: React.FC<GrowthAlertPanelProps> = ({
           )}
         </View>
 
-        {(onOpenFeeding || onOpenDevelopment) && (
+        {(onOpenFeeding || onOpenDevelopment || onSubscribeAlert) && (
           <View className="growth-alert-panel__context-actions">
             {onOpenFeeding && (
               <View
@@ -267,6 +269,15 @@ export const GrowthAlertPanel: React.FC<GrowthAlertPanelProps> = ({
                 hoverClass="growth-alert-panel__btn--pressed"
               >
                 <Text className="growth-alert-panel__context-btn-text">+ 记发育评估</Text>
+              </View>
+            )}
+            {onSubscribeAlert && (
+              <View
+                className="growth-alert-panel__context-btn growth-alert-panel__context-btn--subscribe"
+                onClick={onSubscribeAlert}
+                hoverClass="growth-alert-panel__btn--pressed"
+              >
+                <Text className="growth-alert-panel__context-btn-text">订阅预警提醒</Text>
               </View>
             )}
           </View>

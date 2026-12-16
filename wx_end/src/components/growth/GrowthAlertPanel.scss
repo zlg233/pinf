@@ -200,11 +200,14 @@
   border-top: 1px dashed $organic-border-subtle;
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   gap: $spacing-sm;
 }
 
 .growth-alert-panel__context-btn {
   flex: 1;
+  min-width: 96px;
+  white-space: nowrap;
   padding: 6px 8px;
   border-radius: $radius-pill;
   background-color: $organic-bg-cream;
@@ -212,6 +215,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.growth-alert-panel__context-btn--subscribe {
+  background-color: $organic-primary-pale;
+  border-color: $organic-border-accent;
 }
 
 .growth-alert-panel__context-btn-text {

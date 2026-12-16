@@ -25,6 +25,7 @@ import { useBabyStore } from '@/store/babyStore';
 import { useFeaturesStore } from '@/store/features';
 import { useGrowthStore } from '@/store/growthStore';
 import { useAuthStore } from '@/store';
+import { requestSubscribeMessage } from '@/services/api/notifications';
 
 import type { GrowthMetric } from '@/types/growth';
 import type { CreateGrowthInput } from '@/types/growth';
@@ -122,6 +123,23 @@ export default function GrowthPage() {
     await removeGrowth(id, currentBaby.id);
   };
 
+  const growthTemplateId = (features.growth_alert_template_id || '').trim();
+
+  const handleSubscribeAlert = () => {
+    if (!growthTemplateId) return;
+    requestSubscribeMessage([growthTemplateId])
+      .then((res) => {
+        if (res?.[growthTemplateId] === 'accept') {
+          Taro.showToast({ title: '已订阅生长预警提醒', icon: 'success' });
+        } else {
+          Taro.showToast({ title: '可随时在此开启提醒', icon: 'none' });
+        }
+      })
+      .catch(() => {
+        Taro.showToast({ title: '可随时在此开启提醒', icon: 'none' });
+      });
+  };
+
   const handleRefresh = async () => {
     if (!currentBaby?.id) return;
     try {
@@ -192,6 +210,7 @@ export default function GrowthPage() {
               }}
               onOpenFeeding={() => setShowFeedingModal(true)}
               onOpenDevelopment={() => setShowDevModal(true)}
+              onSubscribeAlert={growthTemplateId ? handleSubscribeAlert : undefined}
             />
 
             {/* ════ 视图切换 ════ */}

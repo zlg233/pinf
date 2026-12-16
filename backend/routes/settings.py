@@ -15,5 +15,6 @@ def get_features():
             "classroom_video": bool(cfg.get("FEATURE_CLASSROOM_VIDEO", True)),
             "classroom_article": bool(cfg.get("FEATURE_CLASSROOM_ARTICLE", True)),
             "sms_login": is_sms_login_enabled(cfg),
+            "growth_alert_template_id": (cfg.get("WECHAT_MP_TEMPLATE_GROWTH") or "").strip(),
         },
     })
