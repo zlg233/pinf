@@ -7,7 +7,7 @@
  * RN StyleSheet → SCSS + BEM + 主题变量
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, Image, RichText } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 
@@ -16,7 +16,10 @@ import { OrganicCard } from '@/components/ui/OrganicCard';
 
 import * as contentApi from '@/services/api/content';
 import type { ContentArticle } from '@/types/content';
-import { cleanArticleHtml } from '@/utils/articleHtml';
+import {
+  extractArticleImageUrls,
+  parseArticleSegments,
+} from '@/utils/articleHtml';
 
 import './index.scss';
 
@@ -31,8 +34,6 @@ const formatDate = (value?: string | null): string => {
     date.getDate()
   ).padStart(2, '0')}`;
 };
-
-const cleanHtml = cleanArticleHtml;
 
 export default function ArticleDetailPage() {
   // ── 路由参数 ──
@@ -68,6 +69,21 @@ export default function ArticleDetailPage() {
   useEffect(() => {
     fetchDetail();
   }, [fetchDetail]);
+
+  const segments = useMemo(
+    () => (article?.content ? parseArticleSegments(article.content) : []),
+    [article?.content]
+  );
+
+  const bodyImageUrls = useMemo(
+    () => extractArticleImageUrls(segments),
+    [segments]
+  );
+
+  const handlePreviewImage = useCallback((current: string, urls: string[]) => {
+    if (!current || urls.length === 0) return;
+    Taro.previewImage({ current, urls });
+  }, []);
 
   // ── 渲染 ──
   return (
@@ -111,6 +127,10 @@ export default function ArticleDetailPage() {
                   src={article.coverUrl}
                   mode="aspectFill"
                   lazyLoad
+                  onClick={() =>
+                    article.coverUrl &&
+                    handlePreviewImage(article.coverUrl, [article.coverUrl])
+                  }
                 />
               ) : (
                 <View className="page-article-detail__cover-placeholder" />
@@ -121,17 +141,26 @@ export default function ArticleDetailPage() {
                 {article.title}
               </Text>
 
-              {/* 元信息 */}
+              {/* 元信息与图片放大提示 */}
               <View className="page-article-detail__meta">
-                <Text className="page-article-detail__meta-text">
-                  {article.author || '匿名作者'}
-                </Text>
-                {article.publishDate && (
+                <View className="page-article-detail__meta-info">
                   <Text className="page-article-detail__meta-text">
-                    {' '}
-                    {'\u2022'}{' '}
-                    {formatDate(article.publishDate)}
+                    {article.author || '匿名作者'}
                   </Text>
+                  {article.publishDate && (
+                    <Text className="page-article-detail__meta-text">
+                      {' '}
+                      {'\u2022'}{' '}
+                      {formatDate(article.publishDate)}
+                    </Text>
+                  )}
+                </View>
+                {bodyImageUrls.length > 0 && (
+                  <View className="page-article-detail__image-hint">
+                    <Text className="page-article-detail__image-hint-text">
+                      点击图片可全屏放大查看
+                    </Text>
+                  </View>
                 )}
               </View>
 
@@ -144,9 +173,37 @@ export default function ArticleDetailPage() {
                 </View>
               )}
 
-              {/* 文章正文（RichText 渲染 HTML） */}
+              {/* 文章正文（图片原生懒加载+全屏预览，其余段落 RichText 渲染） */}
               <View className="page-article-detail__body">
-                <RichText nodes={cleanHtml(article.content)} />
+                {segments.map((segment, index) => {
+                  if (segment.type === 'image') {
+                    const prevIsImage = segments[index - 1]?.type === 'image';
+                    const nextIsImage = segments[index + 1]?.type === 'image';
+                    const stackModifier =
+                      !prevIsImage && nextIsImage
+                        ? ' page-article-detail__body-image--stack-start'
+                        : prevIsImage && nextIsImage
+                          ? ' page-article-detail__body-image--stack-middle'
+                          : prevIsImage && !nextIsImage
+                            ? ' page-article-detail__body-image--stack-end'
+                            : '';
+
+                    return (
+                      <Image
+                        key={`img-${index}`}
+                        className={`page-article-detail__body-image${stackModifier}`}
+                        src={segment.src}
+                        mode="widthFix"
+                        lazyLoad
+                        showMenuByLongpress
+                        onClick={() =>
+                          handlePreviewImage(segment.src, bodyImageUrls)
+                        }
+                      />
+                    );
+                  }
+                  return <RichText key={`html-${index}`} nodes={segment.html} />;
+                })}
               </View>
 
               {/* 底部留白 */}

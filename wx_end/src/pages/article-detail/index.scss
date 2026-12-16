@@ -148,8 +148,17 @@
   line-height: 1.4;
 }
 
-// ── Meta Row (Author + Date) ──
+// ── Meta Row (Author + Date + Image Hint) ──
 .page-article-detail__meta {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: $spacing-xs $spacing-sm;
+}
+
+.page-article-detail__meta-info {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -175,15 +184,52 @@
   font-weight: $font-weight-medium;
 }
 
-// ── Article Body (RichText) ──
+// ── Article Body (RichText + Native Image Preview) ──
 // RichText 内部由原生组件渲染，外部 CSS 无法穿透 shadow DOM。
-// WeChat 原生 rich-text 组件自动处理图片自适应，无需额外样式。
+// 正文图片通过分段提取为原生 Image 组件以支持 lazyLoad 与 previewImage。
 .page-article-detail__body {
   font-size: $font-size-base;
   color: $organic-text-primary;
   line-height: 1.75;
   word-wrap: break-word;
   overflow: hidden;
+}
+
+.page-article-detail__image-hint {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: $spacing-xs $spacing-md;
+  border-radius: $radius-pill;
+  background-color: $organic-primary-pale;
+}
+
+.page-article-detail__image-hint-text {
+  font-size: $font-size-xs;
+  color: $organic-text-secondary;
+}
+
+.page-article-detail__body-image {
+  width: 100%;
+  display: block;
+  vertical-align: top;
+  border-radius: 8px;
+  margin: $spacing-sm 0;
+  background-color: $organic-bg-paper;
+}
+
+.page-article-detail__body-image--stack-start {
+  margin: $spacing-sm 0 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.page-article-detail__body-image--stack-middle {
+  margin: 0;
+  border-radius: 0;
+}
+
+.page-article-detail__body-image--stack-end {
+  margin: 0 0 $spacing-sm;
+  border-radius: 0 0 8px 8px;
 }
 
 // ── Bottom Spacer ──
